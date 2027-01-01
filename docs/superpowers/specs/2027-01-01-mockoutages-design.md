@@ -32,8 +32,8 @@ and this audience often knows it.
 
 ## Parts
 
-- **`oncall` program.** `oncall` serves the website, `oncall new <id>` scaffolds a challenge,
-  `oncall lint` validates all of them, `oncall test [id]` proves they work.
+- **`mockoutages` program.** `mockoutages` serves the website, `mockoutages new <id>` scaffolds a
+  challenge, `mockoutages lint` validates all of them, `mockoutages test [id]` proves they work.
 - **Challenge folder** `challenges/<id>/`: `challenge.yaml` (title, page, topic, difficulty,
   minutes, hints), `task.md`, `solution.md`, `setup.sh`, `check.sh`, `solve.sh`, and optional
   `files/`, copied onto the container's root before setup.

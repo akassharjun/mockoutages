@@ -347,7 +347,7 @@ type Shell struct {
 }
 
 func (s *Sandbox) Shell(ctx context.Context, id string, cols, rows uint) (*Shell, error) {
-	pidFile := "/run/oncall-shell-" + rand.Text()
+	pidFile := "/run/mockoutages-shell-" + rand.Text()
 	size := client.ConsoleSize{Height: rows, Width: cols}
 	exec, err := s.docker.ExecCreate(ctx, id, client.ExecCreateOptions{
 		Cmd: []string{"sh", "-c", `echo $$ > "$1"; exec bash`, "sh", pidFile},

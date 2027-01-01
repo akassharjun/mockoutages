@@ -22,7 +22,7 @@ import (
 )
 
 func serve(ctx context.Context, args []string) error {
-	flags := flag.NewFlagSet("oncall", flag.ContinueOnError)
+	flags := flag.NewFlagSet("mockoutages", flag.ContinueOnError)
 	flags.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	port := flags.Int("port", 9110, "")
 	noBrowser := flags.Bool("no-browser", false, "")
@@ -42,10 +42,10 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	// Only this computer may connect. The site gives out root shells, so this is not an option.
-	// Listening first also proves that no other oncall runs here before its containers are cleaned.
+	// Listening first also proves that no other copy runs here before its containers are cleaned.
 	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", *port))
 	if err != nil {
-		return fmt.Errorf("%w (is oncall already running? Or choose another port with -port)", err)
+		return fmt.Errorf("%w (is Mock Outages already running? Or choose another port with -port)", err)
 	}
 	defer listener.Close()
 	sb, err := sandbox.New(ctx, fmt.Sprintf("serve-%d", *port))
@@ -97,7 +97,7 @@ func openBrowser(url string) (remove func(), err error) {
 	if runtime.GOOS == "darwin" {
 		command = "open"
 	}
-	f, err := os.CreateTemp("", "oncall-*.html") // readable by this user only
+	f, err := os.CreateTemp("", "mockoutages-*.html") // readable by this user only
 	if err != nil {
 		return nil, err
 	}

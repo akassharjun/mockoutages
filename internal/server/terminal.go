@@ -20,7 +20,7 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusConflict, errNotActive)
 		return
 	}
-	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{"oncall"}})
+	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{"mockoutages"}})
 	if err != nil {
 		return // Accept has replied
 	}

@@ -22,7 +22,7 @@ esac
 if ! { docker build --quiet --tag mockoutages-base images/base >/dev/null &&
   docker build --quiet --build-arg GOOS=$os --build-arg GOARCH=$arch --output type=local,dest=bin . >/dev/null; }; then
   # Without internet Docker may fail to look up its base images, although nothing has changed.
-  if [ ! -x bin/oncall ] || ! docker image inspect mockoutages-base >/dev/null 2>&1; then
+  if [ ! -x bin/mockoutages ] || ! docker image inspect mockoutages-base >/dev/null 2>&1; then
     fail "The build failed. See the messages above."
   fi
   echo "The build failed, so this starts the version from last time." >&2
@@ -31,4 +31,4 @@ fi
 # The program talks to the same Docker as the docker command, such as OrbStack or Colima.
 DOCKER_HOST=${DOCKER_HOST:-$(docker context inspect --format '{{.Endpoints.docker.Host}}')}
 export DOCKER_HOST
-exec bin/oncall "$@"
+exec bin/mockoutages "$@"

@@ -16,7 +16,7 @@ Please do not open a public issue. Use **Report a vulnerability** on the reposit
 - Docker can ignore a setting that it does not support. So every new container is asked for its real
   network, privileges, seccomp filter, memory limit and process limit before anything from the
   incident is in it. If one is wrong, the incident does not start.
-- `oncall` removes control characters from its errors, because a terminal obeys them.
+- The program removes control characters from its errors, because a terminal obeys them.
 - `challenge.yaml` has no setting for any of this, and an unknown setting is an error. So are links
   inside an incident's folder.
 - Its text is rendered without raw HTML, and the site's Content-Security-Policy runs only our own
