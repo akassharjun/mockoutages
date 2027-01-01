@@ -7,3 +7,10 @@ hints:
   - "Look at one step at a time: use `curl -i` without `-L`. Where does the redirect point? Two nginx servers are involved, so which one sends it?"
   - "The edge ends HTTPS and talks plain HTTP to the site. What is `$scheme` inside the site's nginx, for every request?"
   - "The edge already tells the site what the customer used, in the `X-Forwarded-Proto` header. nginx calls it `$http_x_forwarded_proto`. Use it in the site's `if`."
+trail:
+  - step: "Look at one redirect at a time"
+    seen: 'curl .*-\w*[iv]\b'
+  - step: "Find out which server sends it"
+    seen: 'access\.log|curl .*8090'
+  - step: "Check that plain HTTP still redirects"
+    seen: 'curl .*8089'

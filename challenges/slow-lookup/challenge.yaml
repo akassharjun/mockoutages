@@ -7,3 +7,8 @@ hints:
   - "Run `explain analyze`. What kind of scan is it, and how many rows were removed by the filter?"
   - "`\\d orders` shows the existing indexes. Which column does the query filter on?"
   - "Look up the `CREATE INDEX` syntax."
+trail:
+  - step: "Read the query's plan"
+    seen: '\bexplain\b'
+  - step: "See which indexes exist"
+    seen: '\\d\b|pg_index'

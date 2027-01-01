@@ -2,6 +2,7 @@ There was no index on `customer_id`.
 
 ```sql
 explain analyze select * from orders where customer_id = 4242;   -- Seq Scan
+\d orders                                                          -- which indexes exist
 create index on orders (customer_id);
 explain analyze select * from orders where customer_id = 4242;   -- uses the index
 ```

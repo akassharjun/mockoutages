@@ -7,3 +7,10 @@ hints:
   - "Imagine two buyers running `buy()` side by side. What does each one read before either has written?"
   - "Checking and writing are separate steps. Can one SQL statement do both?"
   - "`update ... set stock = stock - 1 where id = 1 and stock > 0`, then look at `cur.rowcount` to see whether it changed a row."
+trail:
+  - step: "Reproduce it before you change anything"
+    seen: 'simulate\.py'
+  - step: "Look at the stock in the database"
+    seen: '\b(from|table) +tickets|\\d +tickets'
+  - step: "Read the code that sells a ticket"
+    seen: 'buy\.py'

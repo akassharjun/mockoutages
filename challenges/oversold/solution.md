@@ -1,5 +1,11 @@
 Every buyer read the same stock before anyone wrote. This is called a *lost update*.
 
+```
+python3 /srv/tickets/simulate.py           # more than 10 succeed
+psql shop -c "select * from tickets"
+nano /srv/tickets/buy.py
+```
+
 ```python
 def buy(conn):
     cur = conn.cursor()

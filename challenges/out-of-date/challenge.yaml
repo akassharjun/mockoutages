@@ -7,3 +7,8 @@ hints:
   - "Ask the server which certificate it sends: `openssl s_client -connect localhost:8443 </dev/null | openssl x509 -noout -dates`"
   - "Now look at the file that nginx is configured to use: `openssl x509 -noout -dates -in <file>`. Do the two agree?"
   - "nginx reads its certificate when it starts or reloads, and not again after that."
+trail:
+  - step: "Ask the server which certificate it sends"
+    seen: 's_client|curl .*-\w*v\b'
+  - step: "Read the certificate on disk"
+    seen: 'openssl +x509.*-in\b'

@@ -7,7 +7,11 @@ Mock Outages is a set of small broken systems to repair on your own computer. Th
 but the systems are really broken. Every incident runs in a throwaway Docker container with no
 network, so you can break whatever you like.
 
+![The route: every outage is a break in one long line, and each fix closes it](docs/images/route.png)
+
 ![An open incident: the task and hints on the left, a shell on the right](docs/images/incident.png)
+
+After each fix you get a short report: how long it took, what happened when, and the steps you skipped.
 
 ## Start
 
@@ -59,6 +63,8 @@ covered.
 
 - Your progress and notes are in `mockoutages/progress.json`, in `~/Library/Application Support` on
   macOS and `~/.config` on Linux.
+- The report finds the steps you took in the commands you typed inside the incident. It saves the steps
+  and their times, not the commands.
 - `./start.sh -port 9200` uses another port, and `-no-browser` only prints the link.
 - To remove everything: delete this folder and the progress file, then run
   `docker image rm mockoutages-base`.

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -87,6 +88,16 @@ func (x site) call(method, path, body string, status int) map[string]any {
 	return out
 }
 
+// What bash writes to its history when somebody lists the ports now.
+const typed = `printf '#%s\nss -ltnp\n' "$(date +%s)" >> /root/.bash_history`
+
+func must(in incident, ok bool) incident {
+	if !ok {
+		panic("no active incident")
+	}
+	return in
+}
+
 func TestSolvingAnIncident(t *testing.T) {
 	t.Parallel()
 	x := open(t, "flow-test")
@@ -101,6 +112,9 @@ func TestSolvingAnIncident(t *testing.T) {
 		t.Errorf("after one hint: %v", got["hints"])
 	}
 
+	if _, err := x.sb.Run(t.Context(), must(x.s.current(c)).container, typed, sandbox.SetupLimit); err != nil {
+		t.Fatal(err)
+	}
 	before, _ := x.s.current(c)
 	x.call("POST", "challenges/port-thief/start", "", 200)
 	after, _ := x.s.current(c)
@@ -116,8 +130,21 @@ func TestSolvingAnIncident(t *testing.T) {
 		t.Fatalf("check after the fix: %v", got)
 	}
 	x.call("PUT", "challenges/port-thief/note", `{"note":"port was taken"}`, 200)
-	if e := x.s.progress.All()["port-thief"]; e.Minutes != 12 || e.Hints != 1 || e.Note != "port was taken" {
+	e := x.s.progress.All()["port-thief"]
+	if e.Seconds != 720 || e.Hints != 1 || e.Note != "port was taken" {
 		t.Errorf("saved progress: %+v", e)
+	}
+	var kinds []string
+	for _, ev := range e.Events {
+		kinds = append(kinds, ev.Kind)
+	}
+	slices.Sort(kinds)
+	// The command was typed before the reset, which throws the machine away but not what it showed.
+	if !slices.Equal(kinds, []string{"check", "hint", "reset", "step"}) {
+		t.Errorf("events: %+v", e.Events)
+	}
+	if len(e.Missed) != len(c.Trail)-1 || e.Missed[0].Command == "" {
+		t.Errorf("missed: %+v", e.Missed)
 	}
 }
 

@@ -1,5 +1,8 @@
 import { Terminal } from "./vendor/xterm/xterm.mjs";
 import { FitAddon } from "./vendor/xterm/addon-fit.mjs";
+import { capital, clock, count, el, prose } from "./dom.js";
+import { home } from "./home.js";
+import { report } from "./report.js";
 
 const SOLUTION_WAIT = 25; // minutes
 const main = document.getElementById("main");
@@ -28,73 +31,6 @@ async function api(method, path, body) {
   return data;
 }
 
-// Creates an element. Children are nodes or plain text, never HTML.
-function el(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
-    else if (key in node) node[key] = value;
-    else node.setAttribute(key, value);
-  }
-  node.append(...children.filter((child) => child != null));
-  return node;
-}
-
-// For HTML the server rendered from a challenge's Markdown. The server leaves out raw HTML.
-function prose(html) {
-  const node = el("div", { className: "prose" });
-  node.innerHTML = html;
-  for (const link of node.querySelectorAll("a")) {
-    link.target = "_blank";
-    link.rel = "noreferrer";
-  }
-  return node;
-}
-
-const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const capital = (text) => text[0].toUpperCase() + text.slice(1);
-
-function resultText(r) {
-  const help = r.sawSolution ? "with the solution" : r.hints ? `with ${count(r.hints, "hint")}` : "without hints";
-  return `${r.minutes < 1 ? "under a minute" : count(r.minutes, "minute")}, ${help}`;
-}
-
-/* Home */
-
-function home({ challenges, active }) {
-  document.title = "Mock Outages";
-  const unsolved = challenges.filter((c) => !c.result);
-  const queue = active ? challenges.filter((c) => c.id === active) : unsolved;
-  let shown = 0;
-
-  const pager = el("section", { className: "pager", ariaLabel: "Next page" });
-  const draw = () => {
-    const c = queue[shown];
-    const lcd = el("div", { className: "lcd" },
-      el("small", {}, el("span", {}, active ? "Still open" : c ? "New page" : "No open pages")),
-      el("p", {}, c ? c.page : "All quiet. Every system is up."));
-    const keys = el("div", { className: "keys" });
-    if (c) {
-      keys.append(el("a", { className: "button primary", href: `#/${c.id}` }, active ? "Go back to it" : "Take this page"));
-      if (queue.length > 1) {
-        keys.append(el("button", { onclick: () => { shown = (shown + 1) % queue.length; draw(); pager.querySelector("button").focus(); } }, "Show another"));
-      }
-    }
-    pager.replaceChildren(lcd, ...(c ? [keys] : []));
-  };
-  draw();
-
-  const topics = [...new Set(challenges.map((c) => c.topic))].sort();
-  main.replaceChildren(el("div", { className: "home" }, pager, ...topics.map((topic) =>
-    el("section", { className: "topic" }, el("h2", {}, capital(topic)),
-      el("ul", {}, ...challenges.filter((c) => c.topic === topic).map((c) =>
-        el("li", {}, el("a", { className: "row", href: `#/${c.id}` },
-          el("span", { className: "title" }, el("strong", {}, c.title), el("span", {}, c.page)),
-          el("span", {}, `${capital(c.difficulty)}, ${c.minutes} min`),
-          c.id === active ? el("strong", {}, "Open now")
-            : c.result ? el("span", { className: "fixed" }, "Fixed") : el("span", {}, "Not fixed yet")))))))));
-}
-
 /* Shells */
 
 const theme = {
@@ -111,7 +47,7 @@ class Shells {
     this.tabs = el("div", { className: "tabs", role: "tablist" });
     this.area = el("div", { className: "shells" });
     this.node = el("section", { className: "screen", ariaLabel: "Shells" }, this.tabs, this.area);
-    this.observer = new ResizeObserver(() => this.current?.fit.fit());
+    this.observer = new ResizeObserver(() => this.current?.fit?.fit());
     this.observer.observe(this.area);
   }
 
@@ -140,6 +76,17 @@ class Shells {
     this.connect(shell);
   }
 
+  // The report opens as the first tab, beside the shells.
+  openReport(node) {
+    this.list = this.list.filter((pane) => pane.term);
+    this.area.querySelector(".report")?.parentElement.remove();
+    const pane = { name: "Report", box: el("div", { className: "paper" }, node) };
+    this.list.unshift(pane);
+    this.area.append(pane.box);
+    this.show(pane);
+    node.scrollIntoView(); // on a phone it is below the task
+  }
+
   connect(shell) {
     const { term } = shell;
     shell.ended = false;
@@ -161,7 +108,7 @@ class Shells {
     this.tabs.replaceChildren(
       ...this.list.map((s) => el("button", { role: "tab", ariaSelected: String(s === shell), onclick: () => this.show(s) }, s.name)),
       el("button", { title: "Open another shell", ariaLabel: "Open another shell", onclick: () => this.open() }, "+"));
-    if (shell.term.element) {
+    if (shell.term?.element) {
       shell.fit.fit();
       shell.term.focus();
     }
@@ -173,7 +120,7 @@ class Shells {
     this.observer.disconnect();
     for (const s of closing) {
       s.socket?.close();
-      s.term.dispose();
+      s.term?.dispose();
     }
   }
 }
@@ -186,13 +133,13 @@ function incident(id, data, active, challenges) {
   const c = data.challenge;
   document.title = `${c.title}, Mock Outages`;
   let shells, began = Date.now() - data.elapsed * 1000;
-  const minutes = () => Math.floor((Date.now() - began) / 60000);
+  const seconds = () => Math.max(0, (Date.now() - began) / 1000);
+  const minutes = () => Math.floor(seconds() / 60);
 
-  const clock = el("span");
+  const time = el("span");
   const lcd = el("div", { className: "lcd" });
   const hints = el("section");
   const solution = el("section");
-  const result = el("section", { className: "result" });
   const message = el("output");
   const check = el("button", { className: "primary" }, "Check my fix");
   const reset = el("button", {}, "Reset");
@@ -202,12 +149,12 @@ function incident(id, data, active, challenges) {
     el("section", { className: "brief", ariaLabel: "Incident" },
       el("div", { className: "scroll" }, lcd,
         el("div", {}, el("h1", {}, c.title), el("p", { className: "meta" }, `${capital(c.topic)}, ${c.difficulty}, about ${c.minutes} minutes`)),
-        result, prose(data.task), hints, solution),
+        prose(data.task), hints, solution),
       actions),
     screen);
 
-  const tick = () => { clock.textContent = data.running && !data.solved ? `${minutes()} min` : ""; };
-  const timer = setInterval(tick, 5000);
+  const tick = () => { time.textContent = data.running && !data.solved ? clock(seconds()) : c.result ? clock(c.result.seconds) : ""; };
+  const timer = setInterval(tick, 1000);
   leave = () => { clearInterval(timer); shells?.close(); };
 
   // Runs work while its button is disabled, and shows what went wrong.
@@ -223,16 +170,18 @@ function incident(id, data, active, challenges) {
       actions.hidden = false;
     } finally {
       button.disabled = false;
-      button.textContent = text;
+      if (button.textContent === label) button.textContent = text;
     }
   };
 
   const drawState = () => {
-    lcd.replaceChildren(el("small", {}, el("span", {}, data.solved ? "Resolved" : data.running ? "Open" : "New page"), clock), el("p", {}, c.page));
+    lcd.replaceChildren(el("small", {}, el("span", {}, data.running && !data.solved ? "Open" : c.result ? "Resolved" : "New page"), time), el("p", {}, c.page));
     tick();
-    check.hidden = reset.hidden = !data.running;
+    check.hidden = !data.running || data.solved;
+    reset.textContent = data.solved ? "Do it again" : "Reset";
     actions.hidden = !data.running;
-    hints.hidden = solution.hidden = !data.running && !c.result;
+    hints.hidden = !data.running || (data.solved && !data.hints.length);
+    solution.hidden = !data.running || data.solved; // the report has its own
     drawHints();
   };
 
@@ -241,12 +190,12 @@ function incident(id, data, active, challenges) {
     hints.replaceChildren(
       el("h2", {}, "Hints"),
       data.hints.length ? el("ol", { className: "hints" }, ...data.hints.map((h) => el("li", {}, prose(h)))) : "",
-      data.running && left > 0
+      !data.solved && left > 0
         ? el("button", { onclick: async (e) => busy(e.target, "Fetching", async () => {
             data.hints = (await api("POST", `challenges/${id}/hint`)).hints;
             drawHints();
           }) }, data.hints.length ? `Give me another hint (${left} left)` : "Give me a hint")
-        : data.hints.length ? "" : el("p", {}, "Start the incident to use its hints."));
+        : "");
   };
 
   const drawSolution = () => {
@@ -263,18 +212,12 @@ function incident(id, data, active, challenges) {
     solution.replaceChildren(button);
   };
 
-  const drawResult = (r) => {
-    const note = el("textarea", { id: "note", rows: 3, maxLength: 500, value: r.note ?? "" });
-    const saved = el("span", { role: "status" });
-    const save = el("button", { onclick: () => busy(save, "Saving", async () => {
-      await api("PUT", `challenges/${id}/note`, { note: note.value });
-      saved.textContent = " Saved";
-    }) }, "Save the cause");
+  const other = active && active !== id && challenges.find((o) => o.id === active);
+  const warning = other ? `"${other.title}" is still open. Starting this one throws away that machine and your work on it.` : "";
+
+  const showReport = () => {
     const next = challenges.find((o) => !o.result && o.id !== id);
-    result.replaceChildren(
-      el("h2", {}, "Fixed"), el("p", {}, `It took you ${resultText(r)}.`),
-      el("label", { htmlFor: "note" }, "What was the cause, in your own words?"), note, save, saved,
-      next ? el("p", {}, el("br"), el("a", { href: `#/${next.id}` }, `Next page: ${next.page}`)) : "");
+    return report(c, { next, api, warning, again: data.running ? null : ({ target }) => busy(target, "Breaking it for you", start) });
   };
 
   const openShells = () => {
@@ -289,7 +232,6 @@ function incident(id, data, active, challenges) {
     const fresh = await api("GET", `challenges/${id}`);
     Object.assign(data, fresh);
     began = Date.now() - data.elapsed * 1000;
-    result.replaceChildren();
     drawState();
     drawSolution();
     openShells();
@@ -307,28 +249,28 @@ function incident(id, data, active, challenges) {
     score(challenges);
     drawState();
     drawSolution();
-    drawResult(r.result);
-    page.querySelector(".scroll").scrollTop = 0;
-    result.scrollIntoView({ block: "nearest" });
+    shells.openReport(showReport());
   });
   reset.onclick = () => busy(reset, "Resetting", start);
 
   main.replaceChildren(page);
   drawState();
   drawSolution();
-  if (data.solved) drawResult(c.result);
   if (data.running) {
     openShells();
+    if (data.solved) shells.openReport(showReport());
     return;
   }
-  const other = active && challenges.find((o) => o.id === active);
+  if (c.result) {
+    screen.append(el("div", { className: "paper" }, showReport()));
+    return;
+  }
   const problem = el("p", { role: "alert" });
   const begin = el("button", { className: "primary", onclick: () => busy(begin, "Breaking it for you", async () => {
     try { await start(); } catch (error) { problem.textContent = error.message; }
   }) }, "Start the incident");
   screen.append(el("div", { className: "wait" },
-    el("p", {}, other ? `"${other.title}" is still open. Starting this one throws away that machine and your work on it.`
-      : "You get root on a throwaway machine with no network. Break whatever you like: Reset gives you a new one."),
+    el("p", {}, warning || "You get root on a throwaway machine with no network. Break whatever you like: Reset gives you a new one."),
     begin, problem));
 }
 
@@ -346,7 +288,7 @@ async function show() {
   try {
     const state = await api("GET", "state");
     score(state.challenges);
-    if (!id) return home(state);
+    if (!id) return home(main, state);
     incident(id, await api("GET", `challenges/${encodeURIComponent(id)}`), state.active, state.challenges);
   } catch (error) {
     main.replaceChildren(el("div", { className: "home" }, el("h1", {}, "This page can't load"), el("p", {}, error.message)));

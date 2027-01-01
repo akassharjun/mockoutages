@@ -7,3 +7,10 @@ hints:
   - "Find the line that calls the supplier. How long is that call allowed to take?"
   - "`urlopen` accepts a `timeout` in seconds. What does it raise when the time runs out?"
   - "Wrap the call in `try` and `except OSError`, and send status 503 from the `except` branch."
+trail:
+  - step: "Check whether the whole app hangs"
+    seen: 'curl .*/health'
+  - step: "Call the supplier directly"
+    seen: 'curl .*9200'
+  - step: "Read the code that makes the call"
+    seen: 'pricing\.py'
