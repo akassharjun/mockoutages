@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/akassharjun/firstoncall/internal/challenge"
-	"github.com/akassharjun/firstoncall/internal/progress"
-	"github.com/akassharjun/firstoncall/internal/sandbox"
+	"github.com/akassharjun/mockoutages/internal/challenge"
+	"github.com/akassharjun/mockoutages/internal/progress"
+	"github.com/akassharjun/mockoutages/internal/sandbox"
 )
 
 type Server struct {

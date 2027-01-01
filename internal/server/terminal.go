@@ -9,7 +9,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/akassharjun/firstoncall/internal/sandbox"
+	"github.com/akassharjun/mockoutages/internal/sandbox"
 )
 
 // terminal connects a browser terminal to a new shell in the active container. Binary messages are

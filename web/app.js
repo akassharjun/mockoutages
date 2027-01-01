@@ -62,7 +62,7 @@ function resultText(r) {
 /* Home */
 
 function home({ challenges, active }) {
-  document.title = "First On Call";
+  document.title = "Mock Outages";
   const unsolved = challenges.filter((c) => !c.result);
   const queue = active ? challenges.filter((c) => c.id === active) : unsolved;
   let shown = 0;
@@ -184,7 +184,7 @@ let leave = () => {};
 
 function incident(id, data, active, challenges) {
   const c = data.challenge;
-  document.title = `${c.title}, First On Call`;
+  document.title = `${c.title}, Mock Outages`;
   let shells, began = Date.now() - data.elapsed * 1000;
   const minutes = () => Math.floor((Date.now() - began) / 60000);
 

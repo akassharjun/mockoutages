@@ -1,10 +1,11 @@
-# First On Call
+# Mock Outages
 
 Your pager goes off. The shop returns 502 to every customer. You get a root shell and a hint if you
 ask for one. Fix it.
 
-First On Call is a set of small broken systems to repair on your own computer. Every incident runs
-in a throwaway Docker container with no network, so you can break whatever you like.
+Mock Outages is a set of small broken systems to repair on your own computer. The outages are staged,
+but the systems are really broken. Every incident runs in a throwaway Docker container with no
+network, so you can break whatever you like.
 
 ![An open incident: the task and hints on the left, a shell on the right](docs/images/incident.png)
 
@@ -12,8 +13,8 @@ in a throwaway Docker container with no network, so you can break whatever you l
 
 You need Docker (Docker Desktop, OrbStack, Colima or Docker Engine) on macOS, Linux or WSL 2.
 
-    git clone https://github.com/akassharjun/firstoncall.git
-    cd firstoncall
+    git clone https://github.com/akassharjun/mockoutages.git
+    cd mockoutages
     ./start.sh
 
 The first start builds everything and takes a few minutes. After that it also works offline. Your
@@ -34,7 +35,7 @@ cloud, so you wait a little while it boots. I wanted something I could start in 
 computer, even without internet.
 
 AI tools have made it much easier to build something like that, and to design challenges for it. So I
-built First On Call to learn from, and I am sharing it in case it helps you too.
+built Mock Outages to learn from, and I am sharing it in case it helps you too.
 
 ## Incidents
 
@@ -56,11 +57,11 @@ covered.
 
 ## Good to know
 
-- Your progress and notes are in `firstoncall/progress.json`, in `~/Library/Application Support` on
+- Your progress and notes are in `mockoutages/progress.json`, in `~/Library/Application Support` on
   macOS and `~/.config` on Linux.
 - `./start.sh -port 9200` uses another port, and `-no-browser` only prints the link.
 - To remove everything: delete this folder and the progress file, then run
-  `docker image rm firstoncall-base`.
+  `docker image rm mockoutages-base`.
 
 ## License
 
