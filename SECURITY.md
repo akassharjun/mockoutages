@@ -41,7 +41,8 @@ libraries.
   machine. On macOS, Docker already runs in one.
 - **A disk that is almost full.** The space is checked every two seconds, so a fast program can write a
   few GB before its container is removed. A hostile program can also reserve space in a deleted file
-  without writing to it, and nothing counts that. Removing the container frees all of it.
+  without writing to it, and nothing counts that. Some setups, such as rootless Docker, may not count
+  what a container writes, and then no deleted file is counted. Removing the container frees it all.
 - **Code outside `challenges/`.** `start.sh`, the Go program and the image's Dockerfile run with your
   own rights. Read them before you run a fork or somebody's pull request.
 - **Building the base image.** It downloads Ubuntu packages, as any Docker build does.

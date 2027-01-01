@@ -170,62 +170,91 @@ func (s *Sandbox) verify(ctx context.Context, id string) error {
 	return nil
 }
 
+var errUncountable = errors.New("its files cannot be counted")
+
 // guard removes the container when it uses too much of the disk, or when that cannot be measured. Most
 // Docker setups cannot limit the disk themselves. It ends with the container.
 func (s *Sandbox) guard(id string) {
 	failures := 0
 	for range time.Tick(2 * time.Second) {
-		stored, written, err := s.diskUse(id)
-		switch {
-		case errdefs.IsNotFound(err):
+		err := s.checkDisk(id)
+		if errdefs.IsNotFound(err) {
 			return
-		case err != nil:
-			if failures++; failures < 3 {
-				continue
-			}
-			log.Printf("removing a container, because its disk use is unknown: %v", err)
-		case stored <= maxDisk && written <= maxWritten:
+		}
+		if err == nil {
 			failures = 0
 			continue
 		}
+		// Docker itself may have a short problem. The incident causes the other errors.
+		if failures++; failures < 3 && !errors.Is(err, errUncountable) && !errors.Is(err, ErrDisk) {
+			continue
+		}
 		s.full.Store(id, true)
+		log.Printf("removing the container of an incident: %v", err)
 		if err := s.Remove(id); err != nil {
-			log.Printf("could not remove a container that fills the disk, trying again: %v", err)
+			log.Printf("could not remove it, trying again: %v", err)
 			continue
 		}
 		return
 	}
 }
 
-// diskUse returns the size of the container's files, and everything it has written so far. The second
-// one also counts files that are deleted but still open. An incident can change neither.
-func (s *Sandbox) diskUse(id string) (stored, written uint64, err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	info, err := s.docker.ContainerInspect(ctx, id, client.ContainerInspectOptions{Size: true})
+func (s *Sandbox) checkDisk(id string) error {
+	// This one is quick, also when counting the files is not.
+	written, err := s.written(id)
 	if err != nil {
-		return 0, 0, err
+		return err
 	}
-	// Docker answers -1 when it cannot count, for example in very deep folders.
-	size := info.Container.SizeRw
-	if size == nil || *size < 0 {
-		return 0, 0, errors.New("Docker could not count the files")
+	if written > maxWritten {
+		return ErrDisk
 	}
+	stored, err := s.stored(id)
+	if err != nil {
+		return err
+	}
+	if stored > maxDisk {
+		return ErrDisk
+	}
+	return nil
+}
+
+// written returns how much the container has written to the disk so far. That includes files that are
+// deleted but still open. It is zero if Docker does not count this, as rootless Docker may not.
+func (s *Sandbox) written(id string) (total uint64, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 	res, err := s.docker.ContainerStats(ctx, id, client.ContainerStatsOptions{})
 	if err != nil {
-		return 0, 0, err
+		return 0, err
 	}
 	defer res.Body.Close()
 	var stats container.StatsResponse
 	if err := json.NewDecoder(res.Body).Decode(&stats); err != nil {
-		return 0, 0, err
+		return 0, err
 	}
 	for _, e := range stats.BlkioStats.IoServiceBytesRecursive {
 		if strings.EqualFold(e.Op, "write") {
-			written += e.Value
+			total += e.Value
 		}
 	}
-	return uint64(*size), written, nil
+	return total, nil
+}
+
+// stored returns the size of the container's files.
+func (s *Sandbox) stored(id string) (int64, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	info, err := s.docker.ContainerInspect(ctx, id, client.ContainerInspectOptions{Size: true})
+	if ctx.Err() != nil {
+		return 0, errUncountable
+	}
+	if err != nil {
+		return 0, err
+	}
+	if size := info.Container.SizeRw; size != nil && *size >= 0 {
+		return *size, nil
+	}
+	return 0, errUncountable // Docker answers -1, for example for very deep folders
 }
 
 type Result struct {
