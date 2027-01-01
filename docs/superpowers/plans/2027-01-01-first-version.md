@@ -40,8 +40,8 @@ one locked-down Docker container per incident. Challenges are folders of text an
   and Origin checks, headers. Tests: wrong Host, missing token and foreign Origin are refused; the
   start, check, hint, reset flow against a real container.
 - [x] **4. Challenges converted.** Nine folders from Break Lab, each with `solve.sh`. Proof:
-  `oncall test` passes for all nine.
+  `mockoutages test` passes for all nine.
 - [x] **5. Website.** Home list, incident page, terminal tabs. Proof: ego lite run through a full
   solve, at desktop and phone widths.
-- [x] **6. Project files.** `start.sh`, `oncall new`, README, CONTRIBUTING, SECURITY, LICENSE,
+- [x] **6. Project files.** `start.sh`, `mockoutages new`, README, CONTRIBUTING, SECURITY, LICENSE,
   issue and pull request templates, CI.

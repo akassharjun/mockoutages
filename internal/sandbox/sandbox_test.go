@@ -241,7 +241,7 @@ func TestClosingAShellEndsItsPrograms(t *testing.T) {
 	}
 	sh.Close()
 	time.Sleep(300 * time.Millisecond)
-	if out := run(t, s, id, "pgrep -fc 'sleep 8888'; pgrep -fc 'sleep 7777'; ls /run | grep -c oncall-shell"); out != "0\n1\n0" {
+	if out := run(t, s, id, "pgrep -fc 'sleep 8888'; pgrep -fc 'sleep 7777'; ls /run | grep -c mockoutages-shell"); out != "0\n1\n0" {
 		t.Errorf("after closing: %q, want the shell's program gone and the setup's alive", out)
 	}
 }

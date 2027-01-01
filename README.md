@@ -1,11 +1,11 @@
 # Mock Outages
 
-Your pager goes off. The shop returns 502 to every customer. You get a root shell and a hint if you
-ask for one. Fix it.
+Practise fixing broken servers on your own computer.
 
-Mock Outages is a set of small broken systems to repair on your own computer. The outages are staged,
-but the systems are really broken. Every incident runs in a throwaway Docker container with no
-network, so you can break whatever you like.
+Each incident is a small Linux system with one real fault: a website that answers 502, a disk that
+fills up, a slow database query. You get a root shell, find the cause and fix it. There are hints if
+you get stuck. Every incident runs in a throwaway Docker container with no network, so you can try
+things out without worrying about breaking them.
 
 ![The route: every outage is a break in one long line, and each fix closes it](docs/images/route.png)
 
@@ -15,7 +15,9 @@ After each fix you get a short report: how long it took, what happened when, and
 
 ## Start
 
-You need Docker (Docker Desktop, OrbStack, Colima or Docker Engine) on macOS, Linux or WSL 2.
+You need Docker (Docker Desktop, OrbStack, Colima or Docker Engine) on macOS, Linux or WSL 2. With
+Colima or Docker Engine, you may also have to install the
+[buildx plugin](https://github.com/docker/buildx#installing).
 
     git clone https://github.com/akassharjun/mockoutages.git
     cd mockoutages
@@ -57,39 +59,38 @@ An incident is a folder of text and shell scripts, and you do not need to know G
 ```mermaid
 flowchart LR
   browser["<b>Your browser</b><br>task, hints, shells"]
-  oncall["<b>oncall</b><br>a Go program that listens<br>on 127.0.0.1 only"]
+  program["<b>mockoutages</b><br>a Go program that listens<br>on 127.0.0.1 only"]
   folders[("<b>challenges/</b><br>text and shell scripts")]
   progress[("<b>progress.json</b><br>times, hints, notes")]
   subgraph box ["<b>Docker</b>"]
     system["<b>One container</b><br>the broken system<br>and your root shell,<br>without a network"]
   end
-  browser <-->|"every request needs<br>a secret token"| oncall
-  folders -->|"read once,<br>at the start"| oncall
-  oncall <--> progress
-  oncall <-->|"start, run scripts,<br>open shells, remove"| system
+  browser <-->|"every request needs<br>a secret token"| program
+  folders -->|"read once,<br>at the start"| program
+  program <--> progress
+  program <-->|"start, run scripts,<br>open shells, remove"| system
 ```
 
-There is no cloud, no account and no database. `start.sh` builds two things with Docker: the `oncall`
-program, and one Ubuntu image that every incident shares. Then `oncall` runs on your computer, and the
-website is part of it.
+Everything runs on your computer. `start.sh` uses Docker to build a program called `mockoutages` and
+the Ubuntu image that all incidents share. Then it starts the program, which also serves the website.
 
 **When you start an incident:**
 
-1. `oncall` asks Docker for a new container with no network and few privileges.
+1. The program asks Docker for a new container with no network and few privileges.
 2. It checks from the inside that the container really is locked down. If not, it stops here.
 3. It copies in the incident's files and runs `setup.sh`, which breaks something.
-4. Your browser opens a shell in the container. What you type goes through `oncall` to Docker.
+4. Your browser opens a shell in the container. What you type goes through the program to Docker.
 
-**When you press "Check my fix":** `oncall` runs `check.sh` in the container. It looks at the result,
-not at how you got there. If the system works again, `oncall` compares the commands you ran with the
-steps of a good investigation, and that becomes your report.
+**When you press "Check my fix":** the program runs `check.sh` in the container. It accepts any
+fix that works. Then it compares the commands you ran with the steps of a good investigation, and that
+becomes your report.
 
 **When you reset, switch or stop:** the container is deleted, with everything in it.
 
 | Folder | What is in it |
 | --- | --- |
 | `challenges/` | The incidents, one folder each |
-| `cmd/oncall/` | The command: the website, and the tools to write and test incidents |
+| `cmd/mockoutages/` | The command: the website, and the tools to write and test incidents |
 | `internal/challenge/` | Reads an incident's folder and refuses anything unexpected |
 | `internal/sandbox/` | Starts the containers and keeps them locked down |
 | `internal/server/` | The API, the shell connection and the access checks |

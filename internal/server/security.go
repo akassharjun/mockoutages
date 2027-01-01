@@ -43,7 +43,7 @@ func requireToken(token string, next http.Handler) http.Handler {
 			given = strings.TrimSpace(second)
 		}
 		if subtle.ConstantTimeCompare([]byte(given), []byte(token)) != 1 {
-			fail(w, http.StatusUnauthorized, errors.New("open the link that oncall printed when it started"))
+			fail(w, http.StatusUnauthorized, errors.New("open the link that start.sh printed when it started"))
 			return
 		}
 		next.ServeHTTP(w, r)

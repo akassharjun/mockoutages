@@ -4,11 +4,11 @@ Thank you for being here. Every incident teaches somebody something, and small o
 
 ## Write an incident
 
-You need Docker and a shell. Run `./start.sh` once first: it builds the `bin/oncall` command.
+You need Docker and a shell. Run `./start.sh` once first: it builds the `bin/mockoutages` command.
 
-    bin/oncall new leaky-bucket       # creates challenges/leaky-bucket
-    bin/oncall test leaky-bucket      # proves that it breaks, and that your fix fixes it
-    ./start.sh                        # play it
+    bin/mockoutages new leaky-bucket     # creates challenges/leaky-bucket
+    bin/mockoutages test leaky-bucket    # proves that it breaks, and that your fix fixes it
+    ./start.sh                           # play it
 
 | File | What it is |
 | --- | --- |
@@ -65,7 +65,7 @@ The program is Go, and the website in `web/` is plain HTML, CSS and JavaScript w
 
     go test ./...                     # quick tests
     go test -tags docker ./...        # with real containers, after ./start.sh has built the image
-    go run ./cmd/oncall               # start it from source
+    go run ./cmd/mockoutages          # start it from source
 
 Read [SECURITY.md](SECURITY.md) before you change `internal/sandbox`, `internal/server/security.go`
 or the fields of `challenge.yaml`.
@@ -76,5 +76,5 @@ Open them against `dev`. One incident or one change each. A maintainer reads eve
 merging it.
 
 **To try somebody's pull request,** first look at which files it changes. If they are all in
-`challenges/`, run `oncall test <id>` with the `bin/oncall` you already have: their scripts then run
-only in the container. If it changes anything else, read that first, because it runs on your computer.
+`challenges/`, test them with the `bin/mockoutages` you already have: their scripts then run only in
+the container. If it changes anything else, read that first, because it runs on your computer.

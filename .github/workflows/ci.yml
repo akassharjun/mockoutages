@@ -21,7 +21,7 @@ jobs:
       - run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
       - run: go vet ./... && go vet -tags docker ./...
       - run: go test ./...
-      - run: go run ./cmd/oncall lint
+      - run: go run ./cmd/mockoutages lint
       - run: shellcheck -s bash start.sh images/base/start-postgres $(find challenges -name '*.sh')
   # A new finding here can come from the world and not from the change, so it is a job of its own.
   vulnerabilities:
@@ -43,4 +43,4 @@ jobs:
         with: {go-version-file: go.mod}
       - run: docker build -t mockoutages-base images/base
       - run: go test -tags docker ./...
-      - run: go run ./cmd/oncall test
+      - run: go run ./cmd/mockoutages test

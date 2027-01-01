@@ -7,7 +7,7 @@ import { report } from "./report.js";
 const SOLUTION_WAIT = 25; // minutes
 const main = document.getElementById("main");
 
-// The token arrives in the link that oncall prints. localStorage belongs to this port only.
+// The token arrives in the link that start.sh prints. localStorage belongs to this port only.
 const given = location.hash.match(/^#token=(\w+)$/);
 if (given) {
   localStorage.setItem("token", given[1]);
@@ -24,7 +24,7 @@ async function api(method, path, body) {
       body: body && JSON.stringify(body),
     });
   } catch {
-    throw new Error("oncall is not running. Start it again with ./start.sh");
+    throw new Error("Mock Outages is not running. Start it again with ./start.sh");
   }
   const data = await response.json();
   if (!response.ok) throw new Error(data.error);
@@ -91,7 +91,7 @@ class Shells {
     const { term } = shell;
     shell.ended = false;
     const url = `ws://${location.host}/api/terminal?cols=${term.cols}&rows=${term.rows}`;
-    const socket = shell.socket = new WebSocket(url, ["oncall", token]);
+    const socket = shell.socket = new WebSocket(url, ["mockoutages", token]);
     socket.binaryType = "arraybuffer";
     socket.onmessage = ({ data }) => term.write(new Uint8Array(data));
     socket.onclose = () => {
