@@ -12,7 +12,7 @@ You need Docker and a shell. Run `./start.sh` once first: it builds the `bin/onc
 
 | File | What it is |
 | --- | --- |
-| `challenge.yaml` | Title, the alert (`page`), topic, difficulty, minutes and 2 to 5 hints |
+| `challenge.yaml` | Title, the alert (`page`), topic, difficulty, minutes, 2 to 5 hints and the trail |
 | `task.md` | What a user would notice, and the goal. Do not give away the cause. |
 | `setup.sh` | Breaks the system. Runs as root in a fresh container, for 60 seconds at most. |
 | `check.sh` | Exits 0 when it is fixed. Otherwise prints one line and exits 1. |
@@ -30,6 +30,12 @@ You need Docker and a shell. Run `./start.sh` once first: it builds the `bin/onc
   books. Common problems, such as a full disk, belong to everybody. Somebody's wording and scripts do
   not.
 - It holds nothing private: no real company names, customer data, addresses or keys.
+
+**The trail** is 2 to 6 steps that a good investigation takes, such as reading the log. After the fix,
+the learner sees which ones they skipped. `seen` is a regular expression that finds the step in the
+commands they ran, in bash or psql. Each one must match a command in a code block of `solution.md`,
+which becomes the example. Accept every usual tool: `\b(ss|netstat|lsof)\b`, not only `ss`. Leave out
+steps nobody can skip.
 
 **What the container has**
 - Ubuntu 24.04, Python 3, nginx, Postgres 16, cron, OpenSSL, and the usual tools.
@@ -68,3 +74,7 @@ or the fields of `challenge.yaml`.
 
 Open them against `dev`. One incident or one change each. A maintainer reads every script before
 merging it.
+
+**To try somebody's pull request,** first look at which files it changes. If they are all in
+`challenges/`, run `oncall test <id>` with the `bin/oncall` you already have: their scripts then run
+only in the container. If it changes anything else, read that first, because it runs on your computer.

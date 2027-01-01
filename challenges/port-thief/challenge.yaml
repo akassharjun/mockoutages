@@ -7,3 +7,10 @@ hints:
   - "Start it, then read the last lines of the log. Which resource is it complaining about?"
   - "Only one process can listen on an address and port. `ss` can list listeners: look up what its `-l`, `-t`, `-n` and `-p` flags do."
   - "Once you have the process ID, ask it to stop with `kill`, confirm the port is free, then start orders again."
+trail:
+  - step: "Read the app's log"
+    seen: 'orders\.log'
+  - step: "Find the process that holds the port"
+    seen: '\b(ss|netstat|lsof|fuser)\b'
+  - step: "Stop it with a plain kill, not kill -9"
+    seen: '\b(kill|pkill|killall) +(-(15|TERM|SIGTERM|f) +)?[^- ]'

@@ -1,4 +1,4 @@
-# First On Call: design
+# Mock Outages: design
 
 Status: approved 2027-01-01. Scope: first version.
 
@@ -37,7 +37,7 @@ and this audience often knows it.
 - **Challenge folder** `challenges/<id>/`: `challenge.yaml` (title, page, topic, difficulty,
   minutes, hints), `task.md`, `solution.md`, `setup.sh`, `check.sh`, `solve.sh`, and optional
   `files/`, copied onto the container's root before setup.
-- **Base image** `firstoncall-base`, shared by every challenge. Adding a tool to it is a reviewed
+- **Base image** `mockoutages-base`, shared by every challenge. Adding a tool to it is a reviewed
   change.
 - **Website**, plain HTML, CSS and JavaScript embedded in the program. No build step.
 - **Progress** in a JSON file in the user's config directory.
@@ -74,7 +74,7 @@ same computer.
   `pull_request_target`. A person reviews every challenge.
 
 Known limits, to be stated in SECURITY.md: containers share the kernel on Linux, and the disk a
-container may fill is not capped.
+container may fill is only checked every two seconds.
 
 ## Left to the builder
 

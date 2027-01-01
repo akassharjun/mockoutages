@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/akassharjun/firstoncall/internal/challenge"
-	"github.com/akassharjun/firstoncall/internal/sandbox"
+	"github.com/akassharjun/mockoutages/internal/challenge"
+	"github.com/akassharjun/mockoutages/internal/sandbox"
 )
 
 func lint() error {
@@ -54,7 +54,7 @@ func test(ctx context.Context, ids []string) error {
 			begin := time.Now()
 			if err := prove(ctx, sb, c); err != nil {
 				failed[i] = true
-				fmt.Printf("FAIL  %s: %v\n", c.ID, err)
+				fmt.Printf("FAIL  %s: %s\n", c.ID, printable(err))
 				return
 			}
 			fmt.Printf("ok    %s (%.1fs)\n", c.ID, time.Since(begin).Seconds())
@@ -102,9 +102,14 @@ hints:
   - Point at where to look.
   - Name the tool or the idea.
   - Say almost exactly what to do.
+trail:
+  - step: Read the state file
+    seen: 'cat .*state'
+  - step: Write the new state
+    seen: 'echo .*state'
 `,
 	"task.md": "What is wrong, as a user would notice it.\n\n**Goal:** what must be true once it is fixed.\n",
-	"solution.md": "The cause in one sentence.\n\n```\nthe commands that find and fix it\n```\n\n" +
+	"solution.md": "The cause in one sentence.\n\n```\ncat /srv/state              # broken\necho fixed > /srv/state\n```\n\n" +
 		"**Why:** the idea worth remembering.\n",
 	"setup.sh": "# Runs as root in a fresh container. Break something here.\necho broken > /srv/state\n",
 	"check.sh": "# Exit 0 when it is fixed. Otherwise print one line and exit 1.\n" +

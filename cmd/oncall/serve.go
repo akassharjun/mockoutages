@@ -14,11 +14,11 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/akassharjun/firstoncall/internal/challenge"
-	"github.com/akassharjun/firstoncall/internal/progress"
-	"github.com/akassharjun/firstoncall/internal/sandbox"
-	"github.com/akassharjun/firstoncall/internal/server"
-	"github.com/akassharjun/firstoncall/web"
+	"github.com/akassharjun/mockoutages/internal/challenge"
+	"github.com/akassharjun/mockoutages/internal/progress"
+	"github.com/akassharjun/mockoutages/internal/sandbox"
+	"github.com/akassharjun/mockoutages/internal/server"
+	"github.com/akassharjun/mockoutages/web"
 )
 
 func serve(ctx context.Context, args []string) error {
@@ -37,7 +37,7 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	store, err := progress.Open(filepath.Join(config, "firstoncall", "progress.json"))
+	store, err := progress.Open(filepath.Join(config, "mockoutages", "progress.json"))
 	if err != nil {
 		return err
 	}
@@ -68,7 +68,7 @@ func serve(ctx context.Context, args []string) error {
 
 	// The token is in the fragment, which browsers never send to a server.
 	url := fmt.Sprintf("http://127.0.0.1:%d/#token=%s", *port, token)
-	fmt.Printf("First On Call is ready: %s\nPress Ctrl+C to stop.\n", url)
+	fmt.Printf("Mock Outages is running at %s\nPress Ctrl+C to stop.\n", url)
 	if !*noBrowser {
 		if remove, err := openBrowser(url); err != nil {
 			fmt.Println("Open the link above in your browser.")

@@ -2,6 +2,7 @@ The script calls `sales-total`, which is in `/opt/sales/bin`. Your shell searche
 not.
 
 ```
+crontab -l                     # 03:00, and where the output goes
 cat /srv/sales/nightly.log     # sales-total: command not found
 command -v sales-total         # /opt/sales/bin/sales-total
 grep PATH ~/.bashrc            # only interactive shells read this file

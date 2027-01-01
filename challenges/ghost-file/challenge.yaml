@@ -7,3 +7,8 @@ hints:
   - "A filename is only a pointer to the data. What else can keep a file's data alive after its name is gone?"
   - "`lsof` lists open files. Look up what `lsof +L1` shows."
   - "The process still holds the deleted file open. Making it close the file releases the space."
+trail:
+  - step: "Check how full the disk is"
+    seen: '\bdf\b'
+  - step: "Find deleted files that are still open"
+    seen: '\blsof\b|/proc/.*/fd'

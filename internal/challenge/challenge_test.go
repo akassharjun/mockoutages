@@ -14,7 +14,12 @@ topic: linux
 difficulty: easy
 minutes: 10
 hints: [Read the log, "Use ` + "`ss`" + `"]
+trail:
+  - {step: Read the log, seen: 'app\.log'}
+  - {step: List the ports, seen: '\bss\b'}
 `
+
+const solution = "Kill it.\n\n```\ntail app.log\nss -ltnp    # the PID\n```\n"
 
 func write(t *testing.T, dir, name, body string) {
 	t.Helper()
@@ -31,7 +36,7 @@ func folder(t *testing.T, name string) string {
 	dir := filepath.Join(t.TempDir(), name)
 	write(t, dir, "challenge.yaml", manifest)
 	write(t, dir, "task.md", "Fix **it**.")
-	write(t, dir, "solution.md", "Kill it.")
+	write(t, dir, "solution.md", solution)
 	for _, s := range []string{"setup.sh", "check.sh", "solve.sh"} {
 		write(t, dir, s, "true\n")
 	}
@@ -46,6 +51,9 @@ func TestLoad(t *testing.T) {
 	}
 	if c.ID != "port-thief" || c.Title != "Port thief" || !strings.Contains(c.Task, "<strong>it</strong>") {
 		t.Errorf("unexpected challenge: %+v", c)
+	}
+	if s := c.Trail[1]; s.Command != "ss -ltnp" || !s.Matches("SS -lt") || s.Matches("less x") {
+		t.Errorf("unexpected step: %+v", s)
 	}
 	r, err := c.Archive()
 	if err != nil {
@@ -74,7 +82,9 @@ func TestLoadRejects(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, "links"},
-		"bad folder name": {"Bad_Name", func(string) {}, "folder name"},
+		"step not in the solution": {"a", func(d string) { write(t, d, "solution.md", "Run ss.\n\n```\ntail app.log\n```\n") }, "solution.md"},
+		"broken pattern":           {"a", func(d string) { write(t, d, "challenge.yaml", strings.Replace(manifest, `app\.log`, `app(`, 1)) }, "step 1"},
+		"bad folder name":          {"Bad_Name", func(string) {}, "folder name"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

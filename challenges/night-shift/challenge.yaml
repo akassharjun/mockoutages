@@ -7,3 +7,12 @@ hints:
   - "Read the log of the nightly run. Which command failed, and does that command work in your shell?"
   - "Your shell and cron do not search the same folders. Compare `echo $PATH` with the PATH described in `man 5 crontab`. Where does yours come from?"
   - "Find the command with `command -v`. Then use its full path in the script, or set `PATH` in the crontab with `crontab -e`."
+trail:
+  - step: "Look at the job itself"
+    seen: '\bcrontab +-l'
+  - step: "Read the log of the nightly run"
+    seen: 'nightly\.log'
+  - step: "Find where the missing command is"
+    seen: '\b(command +-v|which|type|whereis)\b|\bfind\b.*sales'
+  - step: "Try the script with an environment like cron's"
+    seen: '\benv +-i'

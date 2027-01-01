@@ -1,5 +1,11 @@
 The outbound call had no timeout, so one dead dependency froze the whole app.
 
+```
+curl -m 3 localhost:8083/health    # hangs too, once /price is waiting
+curl -m 3 127.0.0.1:9200           # the supplier never answers
+nano /srv/pricing/pricing.py
+```
+
 ```python
 try:
     price = urlopen("http://127.0.0.1:9200", timeout=1).read()

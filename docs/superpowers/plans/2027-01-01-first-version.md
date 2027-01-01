@@ -1,4 +1,4 @@
-# First On Call: first version plan
+# Mock Outages: first version plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this
 > plan task-by-task.
@@ -10,7 +10,7 @@ one locked-down Docker container per incident. Challenges are folders of text an
 
 **Tech stack:** Go 1.26, moby/client, coder/websocket, goldmark, yaml.v3, xterm.js 6 (vendored).
 
-**Spec:** `docs/superpowers/specs/2027-01-01-firstoncall-design.md`
+**Spec:** `docs/superpowers/specs/2027-01-01-mockoutages-design.md`
 
 ## Global constraints
 

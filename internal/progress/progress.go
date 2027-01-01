@@ -15,10 +15,27 @@ import (
 
 type Entry struct {
 	SolvedAt    time.Time `json:"solvedAt"`
-	Minutes     int       `json:"minutes"`
+	Seconds     int       `json:"seconds"`
+	Best        int       `json:"best"` // the fastest try, in seconds
+	Tries       int       `json:"tries"`
 	Hints       int       `json:"hints"`
 	SawSolution bool      `json:"sawSolution"`
 	Note        string    `json:"note,omitempty"`
+	Events      []Event   `json:"events"`
+	Missed      []Step    `json:"missed"`
+}
+
+// Event is something that happened while the incident was open. What the learner typed is not kept.
+type Event struct {
+	Second int    `json:"second"`
+	Kind   string `json:"kind"` // step, hint, check, reset or solution
+	Text   string `json:"text"`
+}
+
+// Step is a part of the investigation that the learner skipped.
+type Step struct {
+	Text    string `json:"text"`
+	Command string `json:"command"`
 }
 
 type Store struct {
@@ -49,10 +66,14 @@ func (s *Store) All() map[string]Entry {
 	return maps.Clone(s.entries)
 }
 
-// Solve records a solved challenge. Solving it again replaces the result and keeps the note.
+// Solve records a solved challenge. Solving it again replaces the result and keeps the
+// note and the fastest time.
 func (s *Store) Solve(id string, e Entry) error {
 	return s.update(id, func(old Entry) (Entry, error) {
-		e.Note = old.Note
+		e.Note, e.Tries, e.Best = old.Note, old.Tries+1, e.Seconds
+		if old.Tries > 0 {
+			e.Best = min(e.Best, old.Best)
+		}
 		return e, nil
 	})
 }

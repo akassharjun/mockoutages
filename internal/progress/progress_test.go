@@ -16,8 +16,8 @@ func TestStoreSurvivesReopening(t *testing.T) {
 	if err := s.SetNote("a", "too early"); err == nil {
 		t.Error("a note was accepted for an unsolved incident")
 	}
-	solved := Entry{SolvedAt: time.Now(), Minutes: 7, Hints: 2}
-	for _, err := range []error{s.Solve("a", solved), s.SetNote("a", "port was taken"), s.Solve("a", solved)} {
+	solved := Entry{SolvedAt: time.Now(), Seconds: 420, Hints: 2, Missed: []Step{{Text: "List the ports", Command: "ss -ltnp"}}}
+	for _, err := range []error{s.Solve("a", solved), s.SetNote("a", "port was taken"), s.Solve("a", Entry{SolvedAt: time.Now(), Seconds: 500, Hints: 2})} {
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -25,7 +25,7 @@ func TestStoreSurvivesReopening(t *testing.T) {
 	if s, err = Open(path); err != nil {
 		t.Fatal(err)
 	}
-	if e := s.All()["a"]; e.Minutes != 7 || e.Hints != 2 || e.Note != "port was taken" {
+	if e := s.All()["a"]; e.Seconds != 500 || e.Best != 420 || e.Tries != 2 || len(e.Missed) != 0 || e.Note != "port was taken" {
 		t.Errorf("unexpected entry: %+v", e)
 	}
 }

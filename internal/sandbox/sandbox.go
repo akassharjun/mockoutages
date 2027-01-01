@@ -8,29 +8,37 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/containerd/errdefs"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 
-	"github.com/akassharjun/firstoncall/internal/challenge"
+	"github.com/akassharjun/mockoutages/internal/challenge"
 )
 
 const (
 	// Image is built from images/base. The Docker API never downloads it, so nobody can publish
 	// a replacement under the same name.
-	Image = "firstoncall-base:latest"
+	Image = "mockoutages-base:latest"
 
 	SetupLimit = 60 * time.Second
 	CheckLimit = 45 * time.Second
-	maxOutput  = 16 << 10
-	label      = "firstoncall.role"
+	maxOutput  = 64 << 10
+	maxDisk    = 1 << 30 // files that exist
+	maxWritten = 4 << 30 // everything ever written
+	maxMemory  = 512 << 20
+	maxPIDs    = 256
+	label      = "mockoutages.role"
 )
 
 var capabilities = []string{
@@ -38,9 +46,13 @@ var capabilities = []string{
 	"SYS_PTRACE", // lets ss, lsof and strace look at other users' processes
 }
 
+// ErrDisk means that guard removed the container.
+var ErrDisk = errors.New("this machine was removed to protect your disk (the limit is 1 GB), press Reset for a new one")
+
 type Sandbox struct {
 	docker *client.Client
 	role   string
+	full   sync.Map // IDs of containers that guard removed
 }
 
 // New connects to Docker. Containers carry role as a label, so that Clean in one program does not
@@ -56,15 +68,14 @@ func New(ctx context.Context, role string) (*Sandbox, error) {
 	if _, err := docker.ImageInspect(ctx, Image); err != nil {
 		return nil, fmt.Errorf("the image %s is missing, run ./start.sh once: %w", Image, err)
 	}
-	return &Sandbox{docker, role}, nil
+	return &Sandbox{docker: docker, role: role}, nil
 }
 
 // Start creates a container, breaks it with the challenge's setup.sh and returns its ID.
 func (s *Sandbox) Start(ctx context.Context, c *challenge.Challenge) (id string, err error) {
-	pids, useInit := int64(256), true
-	const memory = 512 << 20
+	pids, useInit := int64(maxPIDs), true
 	created, err := s.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
-		Name: "firstoncall-" + c.ID + "-" + strings.ToLower(rand.Text()[:6]),
+		Name: "mockoutages-" + c.ID + "-" + strings.ToLower(rand.Text()[:6]),
 		Config: &container.Config{
 			Image:    Image,
 			Hostname: "oncall",
@@ -72,16 +83,18 @@ func (s *Sandbox) Start(ctx context.Context, c *challenge.Challenge) (id string,
 			Labels:   map[string]string{label: s.role},
 		},
 		HostConfig: &container.HostConfig{
-			NetworkMode: "none",
-			CapDrop:     []string{"ALL"},
-			CapAdd:      capabilities,
-			SecurityOpt: []string{"no-new-privileges"},
-			Tmpfs:       map[string]string{"/logs": "size=64m,nr_inodes=4096"},
-			LogConfig:   container.LogConfig{Type: "none"},
-			Init:        &useInit,
+			NetworkMode:  "none",
+			IpcMode:      container.IPCModePrivate,
+			CgroupnsMode: container.CgroupnsModePrivate,
+			CapDrop:      []string{"ALL"},
+			CapAdd:       capabilities,
+			SecurityOpt:  []string{"no-new-privileges"},
+			Tmpfs:        map[string]string{"/logs": "size=64m,nr_inodes=4096"},
+			LogConfig:    container.LogConfig{Type: "none"},
+			Init:         &useInit,
 			Resources: container.Resources{
-				Memory:     memory,
-				MemorySwap: memory, // the same value as Memory means no swap
+				Memory:     maxMemory,
+				MemorySwap: maxMemory, // the same value as Memory means no swap
 				NanoCPUs:   1e9,
 				PidsLimit:  &pids,
 			},
@@ -102,6 +115,10 @@ func (s *Sandbox) Start(ctx context.Context, c *challenge.Challenge) (id string,
 	if _, err := s.docker.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
 		return "", err
 	}
+	if err := s.verify(ctx, created.ID); err != nil {
+		return "", err
+	}
+	go s.guard(created.ID)
 	if _, err := s.docker.CopyToContainer(ctx, created.ID, client.CopyToContainerOptions{DestinationPath: "/", Content: files}); err != nil {
 		return "", fmt.Errorf("copying files: %w", err)
 	}
@@ -115,6 +132,131 @@ func (s *Sandbox) Start(ctx context.Context, c *challenge.Challenge) (id string,
 	return created.ID, nil
 }
 
+// Docker can ignore a setting it does not support, with only a warning. So verify asks the container
+// itself, before anything from the challenge is in it. Each script prints one line.
+var proofs = []struct{ name, script, want string }{
+	{"no network", `ip -o link show up | grep -vc ' lo: '`, "0"},
+	// CHOWN 0, DAC_OVERRIDE 1, FOWNER 3, KILL 5, SETGID 6, SETUID 7, SYS_PTRACE 19
+	{"few capabilities", `awk '/^CapBnd:/ {print $2}' /proc/self/status`, "00000000000800eb"},
+	{"no new privileges", `awk '/^NoNewPrivs:/ {print $2}' /proc/self/status`, "1"},
+	{"a seccomp filter", `awk '/^Seccomp:/ {print $2}' /proc/self/status`, "2"},
+	// The second path is for cgroup v1.
+	{"a memory limit", `cd /sys/fs/cgroup; cat memory.max 2>/dev/null || cat memory/memory.limit_in_bytes || echo none`, strconv.Itoa(maxMemory)},
+	{"a process limit", `cd /sys/fs/cgroup; cat pids.max 2>/dev/null || cat pids/pids.max || echo none`, strconv.Itoa(maxPIDs)},
+}
+
+func (s *Sandbox) verify(ctx context.Context, id string) error {
+	var script strings.Builder
+	for _, p := range proofs {
+		fmt.Fprintf(&script, "(%s) 2>/dev/null\n", p.script)
+	}
+	res, err := s.Run(ctx, id, script.String(), 10*time.Second)
+	if err != nil {
+		return fmt.Errorf("checking the isolation: %w", err)
+	}
+	got := strings.Split(res.Output, "\n")
+	if len(got) != len(proofs) {
+		return fmt.Errorf("checking the isolation: unexpected answer %q", res.Output)
+	}
+	var missing []string
+	for i, p := range proofs {
+		if got[i] != p.want {
+			missing = append(missing, fmt.Sprintf("%s (got %q, want %q)", p.name, got[i], p.want))
+		}
+	}
+	if missing != nil {
+		return fmt.Errorf("not started, because your Docker does not give the container %s", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+var errUncountable = errors.New("its files cannot be counted")
+
+// guard removes the container when it uses too much of the disk, or when that cannot be measured. Most
+// Docker setups cannot limit the disk themselves. It ends with the container.
+func (s *Sandbox) guard(id string) {
+	failures := 0
+	for range time.Tick(2 * time.Second) {
+		err := s.checkDisk(id)
+		if errdefs.IsNotFound(err) {
+			return
+		}
+		if err == nil {
+			failures = 0
+			continue
+		}
+		// Docker itself may have a short problem. The incident causes the other errors.
+		if failures++; failures < 3 && !errors.Is(err, errUncountable) && !errors.Is(err, ErrDisk) {
+			continue
+		}
+		s.full.Store(id, true)
+		log.Printf("removing the container of an incident: %v", err)
+		if err := s.Remove(id); err != nil {
+			log.Printf("could not remove it, trying again: %v", err)
+			continue
+		}
+		return
+	}
+}
+
+func (s *Sandbox) checkDisk(id string) error {
+	// This one is quick, also when counting the files is not.
+	written, err := s.written(id)
+	if err != nil {
+		return err
+	}
+	if written > maxWritten {
+		return ErrDisk
+	}
+	stored, err := s.stored(id)
+	if err != nil {
+		return err
+	}
+	if stored > maxDisk {
+		return ErrDisk
+	}
+	return nil
+}
+
+// written returns how much the container has written to the disk so far. That includes files that are
+// deleted but still open. It is zero if Docker does not count this, as rootless Docker may not.
+func (s *Sandbox) written(id string) (total uint64, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	res, err := s.docker.ContainerStats(ctx, id, client.ContainerStatsOptions{})
+	if err != nil {
+		return 0, err
+	}
+	defer res.Body.Close()
+	var stats container.StatsResponse
+	if err := json.NewDecoder(res.Body).Decode(&stats); err != nil {
+		return 0, err
+	}
+	for _, e := range stats.BlkioStats.IoServiceBytesRecursive {
+		if strings.EqualFold(e.Op, "write") {
+			total += e.Value
+		}
+	}
+	return total, nil
+}
+
+// stored returns the size of the container's files.
+func (s *Sandbox) stored(id string) (int64, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	info, err := s.docker.ContainerInspect(ctx, id, client.ContainerInspectOptions{Size: true})
+	if ctx.Err() != nil {
+		return 0, errUncountable
+	}
+	if err != nil {
+		return 0, err
+	}
+	if size := info.Container.SizeRw; size != nil && *size >= 0 {
+		return *size, nil
+	}
+	return 0, errUncountable // Docker answers -1, for example for very deep folders
+}
+
 type Result struct {
 	ExitCode int
 	Output   string
@@ -126,6 +268,14 @@ const runner = `script=$(cat); exec </dev/null; eval "$script"`
 
 // Run executes a bash script as root in the container.
 func (s *Sandbox) Run(ctx context.Context, id, script string, limit time.Duration) (Result, error) {
+	res, err := s.run(ctx, id, script, limit)
+	if _, full := s.full.Load(id); full && err != nil {
+		err = ErrDisk
+	}
+	return res, err
+}
+
+func (s *Sandbox) run(ctx context.Context, id, script string, limit time.Duration) (Result, error) {
 	// The extra time lets timeout inside the container act first.
 	ctx, cancel := context.WithTimeout(ctx, limit+5*time.Second)
 	defer cancel()
@@ -169,6 +319,14 @@ func (s *Sandbox) Run(ctx context.Context, id, script string, limit time.Duratio
 	return Result{info.ExitCode, strings.TrimSpace(out.String())}, nil
 }
 
+// History returns what was typed in the container's shells and in psql, with times. An incident runs
+// as root and could forge it, so use it only for the learner's own report.
+func (s *Sandbox) History(ctx context.Context, id string) (string, error) {
+	res, err := s.Run(ctx, id, `tail -c 20000 /root/.bash_history; echo
+grep -h -A20 'LOG:  statement: ' /var/log/postgresql/*.log | tail -c 40000`, 5*time.Second)
+	return res.Output, err
+}
+
 // limitedBuffer keeps the first maxOutput bytes and drops the rest.
 type limitedBuffer struct{ bytes.Buffer }
 
@@ -192,8 +350,12 @@ func (s *Sandbox) Shell(ctx context.Context, id string, cols, rows uint) (*Shell
 	pidFile := "/run/oncall-shell-" + rand.Text()
 	size := client.ConsoleSize{Height: rows, Width: cols}
 	exec, err := s.docker.ExecCreate(ctx, id, client.ExecCreateOptions{
-		Cmd:         []string{"sh", "-c", `echo $$ > "$1"; exec bash`, "sh", pidFile},
-		Env:         []string{"TERM=xterm-256color", "HOME=/root"},
+		Cmd: []string{"sh", "-c", `echo $$ > "$1"; exec bash`, "sh", pidFile},
+		Env: []string{
+			"TERM=xterm-256color", "HOME=/root",
+			// For History: bash saves each command with its time, and psql asks Postgres to log it.
+			"PROMPT_COMMAND=history -a", "HISTTIMEFORMAT=%H:%M:%S ", "PSQLRC=/usr/local/share/psqlrc",
+		},
 		WorkingDir:  "/root",
 		TTY:         true,
 		ConsoleSize: size,
@@ -231,6 +393,9 @@ func (s *Sandbox) Remove(id string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	_, err := s.docker.ContainerRemove(ctx, id, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
+	if errdefs.IsNotFound(err) {
+		return nil // guard was faster
+	}
 	return err
 }
 

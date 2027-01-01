@@ -5,5 +5,14 @@ difficulty: easy
 minutes: 15
 hints:
   - "Who produced the 502: nginx or the app? What does the nginx error log say it was trying to reach?"
-  - "List the listening ports. Which port is the shop app really on?"
+  - "`ss -ltnp` lists every listening port and the program that owns it. Which one is the shop app, and is it the port nginx was trying?"
   - "Correct the upstream address in the config, test it with `nginx -t -c /srv/gateway/nginx.conf`, then reload."
+trail:
+  - step: "Read nginx's error log"
+    seen: 'error\.log'
+  - step: "See which ports are in use"
+    seen: '\b(ss|netstat|lsof)\b'
+  - step: "Ask the app directly, without nginx"
+    seen: 'curl .*:3000'
+  - step: "Test the config before you reload it"
+    seen: 'nginx .*-t\b'
