@@ -1,0 +1,9 @@
+title: Going in circles
+page: "Browsers give up on the website: too many redirects"
+topic: networking
+difficulty: medium
+minutes: 20
+hints:
+  - "Look at one step at a time: use `curl -i` without `-L`. Where does the redirect point? Two nginx servers are involved, so which one sends it?"
+  - "The edge ends HTTPS and talks plain HTTP to the site. What is `$scheme` inside the site's nginx, for every request?"
+  - "The edge already tells the site what the customer used, in the `X-Forwarded-Proto` header. nginx calls it `$http_x_forwarded_proto`. Use it in the site's `if`."
