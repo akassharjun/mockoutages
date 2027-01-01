@@ -74,6 +74,7 @@ func TestIsolation(t *testing.T) {
 		"swap":           "cat /sys/fs/cgroup/memory.swap.max",
 		"processes":      "cat /sys/fs/cgroup/pids.max",
 		"cpu":            "cat /sys/fs/cgroup/cpu.max",
+		"files on /logs": "df --output=itotal /logs | tail -1 | tr -d ' '",
 		"docker socket":  "find / -xdev -name 'docker*.sock' 2>/dev/null | wc -l",
 		"mount":          "mount -t tmpfs none /mnt 2>/dev/null && echo allowed || echo refused",
 		"files copied":   "cat /srv/a.txt",
@@ -87,7 +88,8 @@ func TestIsolation(t *testing.T) {
 		"capabilities": "00000000000800eb",
 		"no new privs": "1", "seccomp": "2",
 		"memory": "536870912", "swap": "0", "processes": "256", "cpu": "100000 100000",
-		"docker socket": "0", "mount": "refused", "files copied": "copied", "stdin is empty": "0",
+		"files on /logs": "4096",
+		"docker socket":  "0", "mount": "refused", "files copied": "copied", "stdin is empty": "0",
 	}
 	for name := range want {
 		if got[name] != want[name] {
