@@ -1,0 +1,39 @@
+# Security
+
+## Report a problem
+
+Please do not open a public issue. Use **Report a vulnerability** on the repository's Security tab.
+
+## What we defend against
+
+**A hostile incident.** Incidents come from many authors and run as root inside their container.
+- No network, no published ports, no folders from your computer, and never the Docker socket.
+- All Linux capabilities are dropped except seven, `no-new-privileges` is set, and Docker's default
+  seccomp filter stays on.
+- Limits on memory, CPU, processes, script time and output.
+- `challenge.yaml` has no setting for any of this, and an unknown setting is an error. So are links
+  inside an incident's folder.
+- Its text is rendered without raw HTML, and the site's Content-Security-Policy runs only our own
+  scripts.
+
+**A hostile website in your browser.** Any page can send requests to `127.0.0.1`.
+- The server checks the `Host` and `Origin` of every request, and the API needs a random token that
+  changes at every start.
+
+**Other people on your computer or network.**
+- The server listens on `127.0.0.1` only, and there is no option to change that. The token keeps out
+  other users of the same computer.
+
+The settings are in `internal/sandbox/sandbox.go` and `internal/server/security.go`, and tests check
+them against a real container.
+
+## What we do not defend against
+
+- **A bug in the Linux kernel or in Docker.** On Linux, containers share your kernel. For a stronger
+  wall, use [rootless Docker](https://docs.docker.com/engine/security/rootless/) or a virtual
+  machine. On macOS, Docker already runs in one.
+- **A full disk.** The space a container can fill is not limited. It is freed when the incident ends.
+- **Building the base image.** It downloads Ubuntu packages, as any Docker build does.
+- **Somebody who already controls your user account.**
+
+Do not put this website on the internet, and do not forward its port. It hands out root shells.

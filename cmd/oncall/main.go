@@ -1,0 +1,50 @@
+// Command oncall serves First On Call on this computer, and helps to write challenges for it.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+)
+
+const usage = `Usage:
+  oncall               open the website (flags: -port 9110, -no-browser)
+  oncall new <id>      create a challenge folder to fill in
+  oncall lint          check every challenge folder, without Docker
+  oncall test [id...]  prove that challenges start broken and that solve.sh fixes them
+
+Run it from the repository's folder.
+`
+
+const challengesDir = "challenges"
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, os.Args[1:]); err != nil {
+		if !errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintln(os.Stderr, "oncall:", err)
+		}
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, args []string) error {
+	if len(args) == 0 || args[0][0] == '-' {
+		return serve(ctx, args)
+	}
+	switch cmd, rest := args[0], args[1:]; {
+	case cmd == "new" && len(rest) == 1:
+		return scaffold(rest[0])
+	case cmd == "lint" && len(rest) == 0:
+		return lint()
+	case cmd == "test":
+		return test(ctx, rest)
+	}
+	fmt.Fprint(os.Stderr, usage)
+	return flag.ErrHelp
+}

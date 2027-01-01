@@ -1,0 +1,9 @@
+title: Oversold
+page: Ten tickets were on sale, and more than ten were sold
+topic: postgres
+difficulty: hard
+minutes: 30
+hints:
+  - "Imagine two buyers running `buy()` side by side. What does each one read before either has written?"
+  - "Checking and writing are separate steps. Can one SQL statement do both?"
+  - "`update ... set stock = stock - 1 where id = 1 and stock > 0`, then look at `cur.rowcount` to see whether it changed a row."

@@ -1,0 +1,9 @@
+title: Slow lookup
+page: Looking up one customer reads the whole orders table
+topic: postgres
+difficulty: easy
+minutes: 15
+hints:
+  - "Run `explain analyze`. What kind of scan is it, and how many rows were removed by the filter?"
+  - "`\\d orders` shows the existing indexes. Which column does the query filter on?"
+  - "Look up the `CREATE INDEX` syntax."

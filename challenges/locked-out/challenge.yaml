@@ -1,0 +1,9 @@
+title: Locked out
+page: The billing app dies on startup
+topic: linux
+difficulty: easy
+minutes: 15
+hints:
+  - "Read the log. Which file, and which operation, failed?"
+  - "Compare the owner, group and mode of that file (`ls -l`) with the user the app runs as."
+  - "You could give the group `app` read access. Look up `chgrp` and what the three digits in `chmod 640` mean."

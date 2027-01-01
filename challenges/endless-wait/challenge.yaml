@@ -1,0 +1,9 @@
+title: The endless wait
+page: The pricing app hangs, and so does its health check
+topic: networking
+difficulty: hard
+minutes: 25
+hints:
+  - "Find the line that calls the supplier. How long is that call allowed to take?"
+  - "`urlopen` accepts a `timeout` in seconds. What does it raise when the time runs out?"
+  - "Wrap the call in `try` and `except OSError`, and send status 503 from the `except` branch."

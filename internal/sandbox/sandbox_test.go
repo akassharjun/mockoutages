@@ -1,0 +1,152 @@
+//go:build docker
+
+package sandbox
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/moby/moby/client"
+
+	"github.com/akassharjun/firstoncall/internal/challenge"
+)
+
+func start(t *testing.T, setup string) (*Sandbox, string) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "probe")
+	files := map[string]string{
+		"challenge.yaml":  "title: Probe\npage: A probe for the tests\ntopic: linux\ndifficulty: easy\nminutes: 5\nhints: [a, b]\n",
+		"task.md":         "x",
+		"solution.md":     "x",
+		"setup.sh":        setup,
+		"check.sh":        "true",
+		"solve.sh":        "true",
+		"files/srv/a.txt": "copied\n",
+	}
+	for name, body := range files {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := challenge.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(t.Context(), "unit-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.Start(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Remove(id) })
+	return s, id
+}
+
+func run(t *testing.T, s *Sandbox, id, script string) string {
+	t.Helper()
+	res, err := s.Run(t.Context(), id, script, 10*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.Output
+}
+
+func TestIsolation(t *testing.T) {
+	t.Parallel()
+	s, id := start(t, "true")
+	got := map[string]string{}
+	for name, script := range map[string]string{
+		"interfaces":     "ip -o link show up | grep -vc ' lo: '",
+		"routes":         "ip route | wc -l",
+		"capabilities":   "grep CapBnd /proc/self/status | cut -f2",
+		"no new privs":   "grep NoNewPrivs /proc/self/status | cut -f2",
+		"seccomp":        "grep Seccomp: /proc/self/status | cut -f2",
+		"memory":         "cat /sys/fs/cgroup/memory.max",
+		"swap":           "cat /sys/fs/cgroup/memory.swap.max",
+		"processes":      "cat /sys/fs/cgroup/pids.max",
+		"cpu":            "cat /sys/fs/cgroup/cpu.max",
+		"docker socket":  "find / -xdev -name 'docker*.sock' 2>/dev/null | wc -l",
+		"mount":          "mount -t tmpfs none /mnt 2>/dev/null && echo allowed || echo refused",
+		"files copied":   "cat /srv/a.txt",
+		"stdin is empty": "wc -c",
+	} {
+		got[name] = run(t, s, id, script)
+	}
+	want := map[string]string{
+		"interfaces": "0", "routes": "0",
+		// CHOWN 0, DAC_OVERRIDE 1, FOWNER 3, KILL 5, SETGID 6, SETUID 7, SYS_PTRACE 19
+		"capabilities": "00000000000800eb",
+		"no new privs": "1", "seccomp": "2",
+		"memory": "536870912", "swap": "0", "processes": "256", "cpu": "100000 100000",
+		"docker socket": "0", "mount": "refused", "files copied": "copied", "stdin is empty": "0",
+	}
+	for name := range want {
+		if got[name] != want[name] {
+			t.Errorf("%s: got %q, want %q", name, got[name], want[name])
+		}
+	}
+	info, err := s.docker.ContainerInspect(t.Context(), id, client.ContainerInspectOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := info.Container.HostConfig; len(info.Container.Mounts) != 0 || len(h.Binds) != 0 || len(h.PortBindings) != 0 || h.Privileged {
+		t.Errorf("container has mounts, ports or privileges: %+v", h)
+	}
+}
+
+func TestRunStopsScriptsThatNeverEnd(t *testing.T) {
+	t.Parallel()
+	s, id := start(t, "true")
+	for name, script := range map[string]string{
+		"endless":         "sleep 100",
+		"ignores signals": "trap '' TERM; while :; do sleep 1; done",
+	} {
+		begin := time.Now()
+		_, err := s.Run(t.Context(), id, script, time.Second)
+		if err == nil || !strings.Contains(err.Error(), "did not finish") || time.Since(begin) > 10*time.Second {
+			t.Errorf("%s: got error %v after %v", name, err, time.Since(begin))
+		}
+	}
+	if out := run(t, s, id, "head -c 100000 /dev/zero | tr '\\0' x"); len(out) != maxOutput {
+		t.Errorf("output is %d bytes, want it cut at %d", len(out), maxOutput)
+	}
+}
+
+func TestClosingAShellEndsItsPrograms(t *testing.T) {
+	t.Parallel()
+	s, id := start(t, "nohup sleep 7777 >/dev/null 2>&1 &")
+	sh, err := s.Shell(t.Context(), id, 91, 33)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sh.Write([]byte("stty size; sleep 8888\n")); err != nil {
+		t.Fatal(err)
+	}
+	var seen strings.Builder
+	buf := make([]byte, 4096)
+	for !strings.Contains(seen.String(), "33 91") {
+		n, err := sh.Read(buf)
+		if err != nil {
+			t.Fatalf("%v after %q", err, seen.String())
+		}
+		seen.Write(buf[:n])
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := run(t, s, id, "pgrep -cx sleep"); n != "3" { // the container's own, the setup's, the shell's
+		t.Fatalf("%s sleeps before closing, want 3", n)
+	}
+	sh.Close()
+	time.Sleep(300 * time.Millisecond)
+	if out := run(t, s, id, "pgrep -fc 'sleep 8888'; pgrep -fc 'sleep 7777'; ls /run | grep -c oncall-shell"); out != "0\n1\n0" {
+		t.Errorf("after closing: %q, want the shell's program gone and the setup's alive", out)
+	}
+}

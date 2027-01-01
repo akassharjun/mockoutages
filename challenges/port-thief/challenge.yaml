@@ -1,0 +1,9 @@
+title: Port thief
+page: The orders app will not start
+topic: linux
+difficulty: easy
+minutes: 10
+hints:
+  - "Start it, then read the last lines of the log. Which resource is it complaining about?"
+  - "Only one process can listen on an address and port. `ss` can list listeners: look up what its `-l`, `-t`, `-n` and `-p` flags do."
+  - "Once you have the process ID, ask it to stop with `kill`, confirm the port is free, then start orders again."

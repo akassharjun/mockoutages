@@ -1,0 +1,262 @@
+// Package sandbox runs challenges in throwaway containers.
+//
+// A challenge is code from a stranger, run as root inside its container. The settings in Start are
+// what keep it there. They are the same for every challenge and cannot be changed by one.
+package sandbox
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/moby/moby/api/pkg/stdcopy"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
+
+	"github.com/akassharjun/firstoncall/internal/challenge"
+)
+
+const (
+	// Image is built from images/base. The Docker API never downloads it, so nobody can publish
+	// a replacement under the same name.
+	Image = "firstoncall-base:latest"
+
+	SetupLimit = 60 * time.Second
+	CheckLimit = 45 * time.Second
+	maxOutput  = 16 << 10
+	label      = "firstoncall.role"
+)
+
+var capabilities = []string{
+	"CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "SETGID", "SETUID",
+	"SYS_PTRACE", // lets ss, lsof and strace look at other users' processes
+}
+
+type Sandbox struct {
+	docker *client.Client
+	role   string
+}
+
+// New connects to Docker. Containers carry role as a label, so that Clean in one program does not
+// remove the containers of another.
+func New(ctx context.Context, role string) (*Sandbox, error) {
+	docker, err := client.New(client.FromEnv)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := docker.Ping(ctx, client.PingOptions{}); err != nil {
+		return nil, fmt.Errorf("cannot reach Docker, is it running? %w", err)
+	}
+	if _, err := docker.ImageInspect(ctx, Image); err != nil {
+		return nil, fmt.Errorf("the image %s is missing, run ./start.sh once: %w", Image, err)
+	}
+	return &Sandbox{docker, role}, nil
+}
+
+// Start creates a container, breaks it with the challenge's setup.sh and returns its ID.
+func (s *Sandbox) Start(ctx context.Context, c *challenge.Challenge) (id string, err error) {
+	pids, useInit := int64(256), true
+	const memory = 512 << 20
+	created, err := s.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
+		Name: "firstoncall-" + c.ID + "-" + strings.ToLower(rand.Text()[:6]),
+		Config: &container.Config{
+			Image:    Image,
+			Hostname: "oncall",
+			Cmd:      []string{"sleep", "infinity"},
+			Labels:   map[string]string{label: s.role},
+		},
+		HostConfig: &container.HostConfig{
+			NetworkMode: "none",
+			CapDrop:     []string{"ALL"},
+			CapAdd:      capabilities,
+			SecurityOpt: []string{"no-new-privileges"},
+			Tmpfs:       map[string]string{"/logs": "size=64m"},
+			LogConfig:   container.LogConfig{Type: "none"},
+			Init:        &useInit,
+			Resources: container.Resources{
+				Memory:     memory,
+				MemorySwap: memory, // the same value as Memory means no swap
+				NanoCPUs:   1e9,
+				PidsLimit:  &pids,
+			},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		if err != nil {
+			s.Remove(created.ID)
+		}
+	}()
+	files, err := c.Archive()
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.docker.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
+		return "", err
+	}
+	if _, err := s.docker.CopyToContainer(ctx, created.ID, client.CopyToContainerOptions{DestinationPath: "/", Content: files}); err != nil {
+		return "", fmt.Errorf("copying files: %w", err)
+	}
+	res, err := s.Run(ctx, created.ID, c.Setup, SetupLimit)
+	if err != nil {
+		return "", fmt.Errorf("setup.sh: %w", err)
+	}
+	if res.ExitCode != 0 {
+		return "", fmt.Errorf("setup.sh failed with status %d: %s", res.ExitCode, res.Output)
+	}
+	return created.ID, nil
+}
+
+type Result struct {
+	ExitCode int
+	Output   string
+}
+
+// The script arrives on stdin, so its text is on no command line (where pkill -f would match it)
+// and in no file. The commands it runs get an empty stdin.
+const runner = `script=$(cat); exec </dev/null; eval "$script"`
+
+// Run executes a bash script as root in the container.
+func (s *Sandbox) Run(ctx context.Context, id, script string, limit time.Duration) (Result, error) {
+	// The extra time lets timeout inside the container act first.
+	ctx, cancel := context.WithTimeout(ctx, limit+5*time.Second)
+	defer cancel()
+	seconds := strconv.Itoa(int(limit.Seconds()))
+	exec, err := s.docker.ExecCreate(ctx, id, client.ExecCreateOptions{
+		Cmd:         []string{"timeout", "-k", "2", seconds, "bash", "-c", runner},
+		AttachStdin: true, AttachStdout: true, AttachStderr: true,
+	})
+	if err != nil {
+		return Result{}, err
+	}
+	conn, err := s.docker.ExecAttach(ctx, exec.ID, client.ExecAttachOptions{})
+	if err != nil {
+		return Result{}, err
+	}
+	defer conn.Close()
+	// Closing the connection is the only way to interrupt the read below.
+	defer context.AfterFunc(ctx, conn.Close)()
+
+	if _, err := io.WriteString(conn.Conn, script); err != nil {
+		return Result{}, err
+	}
+	if err := conn.CloseWrite(); err != nil {
+		return Result{}, err
+	}
+	var out limitedBuffer
+	_, err = stdcopy.StdCopy(&out, &out, conn.Reader)
+	if ctx.Err() != nil {
+		return Result{}, fmt.Errorf("did not finish within %s seconds", seconds)
+	}
+	if err != nil {
+		return Result{}, err
+	}
+	info, err := s.docker.ExecInspect(ctx, exec.ID, client.ExecInspectOptions{})
+	if err != nil {
+		return Result{}, err
+	}
+	if info.ExitCode == 124 || info.ExitCode == 137 {
+		return Result{}, fmt.Errorf("did not finish within %s seconds", seconds)
+	}
+	return Result{info.ExitCode, strings.TrimSpace(out.String())}, nil
+}
+
+// limitedBuffer keeps the first maxOutput bytes and drops the rest.
+type limitedBuffer struct{ bytes.Buffer }
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	if room := maxOutput - b.Len(); room > 0 {
+		b.Buffer.Write(p[:min(room, len(p))])
+	}
+	return len(p), nil
+}
+
+// Shell is an interactive bash in the container.
+type Shell struct {
+	s       *Sandbox
+	conn    client.HijackedResponse
+	id      string
+	execID  string
+	pidFile string
+}
+
+func (s *Sandbox) Shell(ctx context.Context, id string, cols, rows uint) (*Shell, error) {
+	pidFile := "/run/oncall-shell-" + rand.Text()
+	size := client.ConsoleSize{Height: rows, Width: cols}
+	exec, err := s.docker.ExecCreate(ctx, id, client.ExecCreateOptions{
+		Cmd:         []string{"sh", "-c", `echo $$ > "$1"; exec bash`, "sh", pidFile},
+		Env:         []string{"TERM=xterm-256color", "HOME=/root"},
+		WorkingDir:  "/root",
+		TTY:         true,
+		ConsoleSize: size,
+		AttachStdin: true, AttachStdout: true, AttachStderr: true,
+	})
+	if err != nil {
+		return nil, err
+	}
+	conn, err := s.docker.ExecAttach(ctx, exec.ID, client.ExecAttachOptions{TTY: true, ConsoleSize: size})
+	if err != nil {
+		return nil, err
+	}
+	return &Shell{s, conn.HijackedResponse, id, exec.ID, pidFile}, nil
+}
+
+func (sh *Shell) Read(p []byte) (int, error)  { return sh.conn.Reader.Read(p) }
+func (sh *Shell) Write(p []byte) (int, error) { return sh.conn.Conn.Write(p) }
+
+func (sh *Shell) Resize(ctx context.Context, cols, rows uint) error {
+	_, err := sh.s.docker.ExecResize(ctx, sh.execID, client.ExecResizeOptions{Height: rows, Width: cols})
+	return err
+}
+
+// Close ends the shell. Docker keeps an exec running when its connection closes, so bash gets the
+// hangup signal a real terminal would send.
+func (sh *Shell) Close() {
+	sh.conn.Close()
+	hangup := fmt.Sprintf(`kill -HUP "$(cat %[1]s)"; rm -f %[1]s`, sh.pidFile)
+	// An error means that the container is already gone, and the shell with it.
+	_, _ = sh.s.Run(context.Background(), sh.id, hangup, 5*time.Second)
+}
+
+// Remove deletes a container. It works during shutdown, so it takes no context.
+func (s *Sandbox) Remove(id string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	_, err := s.docker.ContainerRemove(ctx, id, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
+	return err
+}
+
+func (s *Sandbox) list(ctx context.Context) ([]container.Summary, error) {
+	list, err := s.docker.ContainerList(ctx, client.ContainerListOptions{
+		All:     true,
+		Filters: make(client.Filters).Add("label", label+"="+s.role),
+	})
+	return list.Items, err
+}
+
+// Count returns how many containers this role has.
+func (s *Sandbox) Count(ctx context.Context) (int, error) {
+	items, err := s.list(ctx)
+	return len(items), err
+}
+
+// Clean removes containers that an earlier run with the same role left behind.
+func (s *Sandbox) Clean(ctx context.Context) error {
+	items, err := s.list(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, c := range items {
+		errs = append(errs, s.Remove(c.ID))
+	}
+	return errors.Join(errs...)
+}

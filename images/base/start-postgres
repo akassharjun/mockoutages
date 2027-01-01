@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Starts Postgres and creates an empty database called shop, which root can use without a password.
+set -euo pipefail
+pg_ctlcluster 16 main start >/dev/null
+for _ in {1..60}; do runuser -u postgres -- pg_isready -q && break; sleep 0.25; done
+runuser -u postgres -- createuser --superuser root
+createdb shop
