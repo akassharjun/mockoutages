@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -33,7 +34,8 @@ const (
 	SetupLimit = 60 * time.Second
 	CheckLimit = 45 * time.Second
 	maxOutput  = 64 << 10
-	maxDisk    = 1 << 30
+	maxDisk    = 1 << 30 // files that exist
+	maxWritten = 4 << 30 // everything ever written
 	maxMemory  = 512 << 20
 	maxPIDs    = 256
 	label      = "mockoutages.role"
@@ -44,8 +46,8 @@ var capabilities = []string{
 	"SYS_PTRACE", // lets ss, lsof and strace look at other users' processes
 }
 
-// ErrDisk means that the incident was thrown away because it filled too much of the disk.
-var ErrDisk = errors.New("this machine wrote too much to the disk and was removed (the limit is 1 GB), press Reset for a new one")
+// ErrDisk means that guard removed the container.
+var ErrDisk = errors.New("this machine was removed to protect your disk (the limit is 1 GB), press Reset for a new one")
 
 type Sandbox struct {
 	docker *client.Client
@@ -168,27 +170,62 @@ func (s *Sandbox) verify(ctx context.Context, id string) error {
 	return nil
 }
 
-// guard removes the container when it has written more than maxDisk. Most Docker setups cannot limit
-// this themselves. It ends with the container.
+// guard removes the container when it uses too much of the disk, or when that cannot be measured. Most
+// Docker setups cannot limit the disk themselves. It ends with the container.
 func (s *Sandbox) guard(id string) {
+	failures := 0
 	for range time.Tick(2 * time.Second) {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		info, err := s.docker.ContainerInspect(ctx, id, client.ContainerInspectOptions{Size: true})
-		// Counting takes this long only when there are far too many files.
-		endless := ctx.Err() != nil
-		cancel()
-		if errdefs.IsNotFound(err) {
+		stored, written, err := s.diskUse(id)
+		switch {
+		case errdefs.IsNotFound(err):
 			return
-		}
-		if endless || (err == nil && info.Container.SizeRw != nil && *info.Container.SizeRw > maxDisk) {
-			s.full.Store(id, true)
-			if err := s.Remove(id); err != nil {
-				log.Printf("could not remove a container that fills the disk, trying again: %v", err)
+		case err != nil:
+			if failures++; failures < 3 {
 				continue
 			}
-			return
+			log.Printf("removing a container, because its disk use is unknown: %v", err)
+		case stored <= maxDisk && written <= maxWritten:
+			failures = 0
+			continue
+		}
+		s.full.Store(id, true)
+		if err := s.Remove(id); err != nil {
+			log.Printf("could not remove a container that fills the disk, trying again: %v", err)
+			continue
+		}
+		return
+	}
+}
+
+// diskUse returns the size of the container's files, and everything it has written so far. The second
+// one also counts files that are deleted but still open. An incident can change neither.
+func (s *Sandbox) diskUse(id string) (stored, written uint64, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	info, err := s.docker.ContainerInspect(ctx, id, client.ContainerInspectOptions{Size: true})
+	if err != nil {
+		return 0, 0, err
+	}
+	// Docker answers -1 when it cannot count, for example in very deep folders.
+	size := info.Container.SizeRw
+	if size == nil || *size < 0 {
+		return 0, 0, errors.New("Docker could not count the files")
+	}
+	res, err := s.docker.ContainerStats(ctx, id, client.ContainerStatsOptions{})
+	if err != nil {
+		return 0, 0, err
+	}
+	defer res.Body.Close()
+	var stats container.StatsResponse
+	if err := json.NewDecoder(res.Body).Decode(&stats); err != nil {
+		return 0, 0, err
+	}
+	for _, e := range stats.BlkioStats.IoServiceBytesRecursive {
+		if strings.EqualFold(e.Op, "write") {
+			written += e.Value
 		}
 	}
+	return uint64(*size), written, nil
 }
 
 type Result struct {

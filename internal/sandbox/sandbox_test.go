@@ -140,19 +140,31 @@ func TestWeakContainerIsRefused(t *testing.T) {
 
 func TestFillingTheDiskEndsTheIncident(t *testing.T) {
 	t.Parallel()
-	s, id := start(t, "true")
-	_, err := s.Run(t.Context(), id, "head -c 1100M /dev/zero > /fill; sleep 30", 40*time.Second)
-	if !errors.Is(err, ErrDisk) {
-		t.Errorf("got error %v, want ErrDisk", err)
+	for name, script := range map[string]string{
+		"large file":        "head -c 1100M /dev/zero > /fill",
+		"deleted open file": "exec 3> /fill; rm /fill; head -c 4200M /dev/zero >&3",
+		"uncountable folders": `python3 -c '
+import os
+for i in range(60):
+    os.mkdir("d" * 200)
+    os.chdir("d" * 200)'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, id := start(t, "true")
+			_, err := s.Run(t.Context(), id, script+"; sleep 40", 50*time.Second)
+			if !errors.Is(err, ErrDisk) {
+				t.Errorf("got error %v, want ErrDisk", err)
+			}
+			// Its programs end first, and then Docker deletes its files.
+			for range 100 {
+				if _, err = s.docker.ContainerInspect(t.Context(), id, client.ContainerInspectOptions{}); errdefs.IsNotFound(err) {
+					return
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+			t.Errorf("the container should be gone, got %v", err)
+		})
 	}
-	// Its programs end first, and then Docker deletes its files.
-	for range 100 {
-		if _, err = s.docker.ContainerInspect(t.Context(), id, client.ContainerInspectOptions{}); errdefs.IsNotFound(err) {
-			return
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	t.Errorf("the container should be gone, got %v", err)
 }
 
 func TestRunStopsScriptsThatNeverEnd(t *testing.T) {

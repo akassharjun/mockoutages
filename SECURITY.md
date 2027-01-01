@@ -10,8 +10,9 @@ Please do not open a public issue. Use **Report a vulnerability** on the reposit
 - No network, no published ports, no folders from your computer, and never the Docker socket.
 - All Linux capabilities are dropped except seven, `no-new-privileges` is set, and Docker's default
   seccomp filter stays on.
-- Limits on memory, CPU, processes, script time and output. A container that writes more than 1 GB to
-  the disk is removed.
+- Limits on memory, CPU, processes, script time and output.
+- A container is removed when its files pass 1 GB, when it has written 4 GB in total, or when Docker
+  cannot measure its files.
 - Docker can ignore a setting that it does not support. So every new container is asked for its real
   network, privileges, seccomp filter, memory limit and process limit before anything from the
   incident is in it. If one is wrong, the incident does not start.
@@ -39,7 +40,8 @@ libraries.
   wall, use [rootless Docker](https://docs.docker.com/engine/security/rootless/) or a virtual
   machine. On macOS, Docker already runs in one.
 - **A disk that is almost full.** The space is checked every two seconds, so a fast program can write a
-  few GB before its container is removed. Removing it frees the space.
+  few GB before its container is removed. A hostile program can also reserve space in a deleted file
+  without writing to it, and nothing counts that. Removing the container frees all of it.
 - **Code outside `challenges/`.** `start.sh`, the Go program and the image's Dockerfile run with your
   own rights. Read them before you run a fork or somebody's pull request.
 - **Building the base image.** It downloads Ubuntu packages, as any Docker build does.
