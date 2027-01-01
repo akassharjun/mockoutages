@@ -76,7 +76,7 @@ func (s *Sandbox) Start(ctx context.Context, c *challenge.Challenge) (id string,
 			CapDrop:     []string{"ALL"},
 			CapAdd:      capabilities,
 			SecurityOpt: []string{"no-new-privileges"},
-			Tmpfs:       map[string]string{"/logs": "size=64m"},
+			Tmpfs:       map[string]string{"/logs": "size=64m,nr_inodes=4096"},
 			LogConfig:   container.LogConfig{Type: "none"},
 			Init:        &useInit,
 			Resources: container.Resources{

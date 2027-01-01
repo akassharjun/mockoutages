@@ -32,10 +32,10 @@ You need Docker and a shell. Run `./start.sh` once first: it builds the `bin/onc
 - It holds nothing private: no real company names, customer data, addresses or keys.
 
 **What the container has**
-- Ubuntu 24.04, Python 3, nginx, Postgres 16, and the usual tools. `start-postgres` starts Postgres
-  with an empty database called `shop`.
+- Ubuntu 24.04, Python 3, nginx, Postgres 16, cron, OpenSSL, and the usual tools.
+  `start-postgres` starts Postgres with an empty database called `shop`.
 - No network except `localhost`, 512 MB of memory, 1 CPU and 256 processes.
-- `/logs`, a separate 64 MB disk.
+- `/logs`, a separate 64 MB disk with room for 4,096 files.
 
 An incident cannot change these. If yours needs another package, add it to `images/base/Dockerfile`
 in its own pull request and say why.

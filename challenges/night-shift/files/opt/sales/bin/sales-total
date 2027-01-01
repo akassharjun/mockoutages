@@ -1,0 +1,3 @@
+#!/bin/sh
+# Prints the sum of the second column of a CSV file.
+awk -F, 'NR > 1 { sum += $2 } END { print "total " sum }' "$1"

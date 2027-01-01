@@ -1,0 +1,9 @@
+title: No room
+page: Nobody can log in, although the disk is mostly empty
+topic: linux
+difficulty: medium
+minutes: 15
+hints:
+  - "The app says that the disk is full, and `df -h` says that it is not. What else can a disk run out of, besides bytes?"
+  - "Try `df -i`. Each file uses one inode, however small it is. Which folder holds most of the files?"
+  - "`find` can select files by age and delete them. Look up `-mmin` or `-mtime`, and list the files before you add `-delete`."

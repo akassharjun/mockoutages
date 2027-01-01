@@ -1,0 +1,9 @@
+title: Night shift
+page: The 3 am sales report never arrives, but the script works by hand
+topic: linux
+difficulty: easy
+minutes: 15
+hints:
+  - "Read the log of the nightly run. Which command failed, and does that command work in your shell?"
+  - "Your shell and cron do not search the same folders. Compare `echo $PATH` with the PATH described in `man 5 crontab`. Where does yours come from?"
+  - "Find the command with `command -v`. Then use its full path in the script, or set `PATH` in the crontab with `crontab -e`."

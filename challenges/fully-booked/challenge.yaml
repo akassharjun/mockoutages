@@ -1,0 +1,9 @@
+title: Fully booked
+page: "New customers cannot sign up: Postgres turns the app away"
+topic: postgres
+difficulty: medium
+minutes: 20
+hints:
+  - "Postgres allows a fixed number of connections. Who is using them? Count the rows in `pg_stat_activity` for each `application_name`."
+  - "What are those connections doing (`state`)? If you end them with `pg_terminate_backend`, do they stay away? Find out what opens them."
+  - "The reports app keeps `pool_size` connections open. Read the comment in `/srv/reports/reports.ini`, lower the number and restart the app."

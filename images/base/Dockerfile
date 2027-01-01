@@ -5,8 +5,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN rm -f /etc/dpkg/dpkg.cfg.d/excludes && apt-get update \
     && apt-get install -y --reinstall coreutils \
     && apt-get install -y --no-install-recommends \
-      bash-completion curl dnsutils iproute2 iputils-ping less lsof man-db \
-      nano nginx-light postgresql procps psmisc python3 python3-psycopg2 strace vim-tiny \
+      bash-completion cron curl dnsutils iproute2 iputils-ping less lsof man-db \
+      nano nginx-light openssl postgresql procps psmisc python3 python3-psycopg2 strace vim-tiny \
     && if [ "$(dpkg-divert --truename /usr/bin/man)" = /usr/bin/man.REAL ]; then \
          rm -f /usr/bin/man && dpkg-divert --quiet --remove --rename /usr/bin/man; fi \
     && rm -rf /var/lib/apt/lists/*
