@@ -241,6 +241,10 @@ func (s *Server) check(w http.ResponseWriter, r *http.Request, c *challenge.Chal
 		return
 	}
 	res, err := s.sandbox.Run(r.Context(), in.container, c.Check, sandbox.CheckLimit)
+	if errors.Is(err, sandbox.ErrDisk) {
+		fail(w, http.StatusConflict, err)
+		return
+	}
 	if err != nil {
 		fail(w, http.StatusInternalServerError, errors.Join(errors.New("the check could not run, try resetting the incident"), err))
 		return

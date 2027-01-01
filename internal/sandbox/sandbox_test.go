@@ -3,6 +3,7 @@
 package sandbox
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/containerd/errdefs"
+	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 
 	"github.com/akassharjun/mockoutages/internal/challenge"
@@ -104,6 +107,52 @@ func TestIsolation(t *testing.T) {
 	if h := info.Container.HostConfig; len(info.Container.Mounts) != 0 || len(h.Binds) != 0 || len(h.PortBindings) != 0 || h.Privileged {
 		t.Errorf("container has mounts, ports or privileges: %+v", h)
 	}
+}
+
+// A Docker that ignores our settings would give a container like this one.
+func TestWeakContainerIsRefused(t *testing.T) {
+	t.Parallel()
+	s, err := New(t.Context(), "unit-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.docker.ContainerCreate(t.Context(), client.ContainerCreateOptions{
+		Config:     &container.Config{Image: Image, Cmd: []string{"sleep", "60"}, Labels: map[string]string{label: "unit-test"}},
+		HostConfig: &container.HostConfig{SecurityOpt: []string{"seccomp=unconfined"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Remove(c.ID) })
+	if _, err := s.docker.ContainerStart(t.Context(), c.ID, client.ContainerStartOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	err = s.verify(t.Context(), c.ID)
+	if err == nil {
+		t.Fatal("a container without isolation was accepted")
+	}
+	for _, p := range proofs {
+		if !strings.Contains(err.Error(), p.name) {
+			t.Errorf("does not mention %s: %v", p.name, err)
+		}
+	}
+}
+
+func TestFillingTheDiskEndsTheIncident(t *testing.T) {
+	t.Parallel()
+	s, id := start(t, "true")
+	_, err := s.Run(t.Context(), id, "head -c 1100M /dev/zero > /fill; sleep 30", 40*time.Second)
+	if !errors.Is(err, ErrDisk) {
+		t.Errorf("got error %v, want ErrDisk", err)
+	}
+	// Its programs end first, and then Docker deletes its files.
+	for range 100 {
+		if _, err = s.docker.ContainerInspect(t.Context(), id, client.ContainerInspectOptions{}); errdefs.IsNotFound(err) {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Errorf("the container should be gone, got %v", err)
 }
 
 func TestRunStopsScriptsThatNeverEnd(t *testing.T) {
