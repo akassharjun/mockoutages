@@ -1,0 +1,19 @@
+# Opens a pull request when something we build on has an update. Everything is pinned, so nothing changes
+# without one.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    target-branch: dev
+    schedule: {interval: monthly}
+    groups: {go: {patterns: ["*"]}}
+  - package-ecosystem: docker
+    directories: [/, /images/base]
+    target-branch: dev
+    schedule: {interval: monthly}
+    groups: {images: {patterns: ["*"]}}
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule: {interval: monthly}
+    groups: {actions: {patterns: ["*"]}}
