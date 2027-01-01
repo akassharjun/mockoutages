@@ -23,6 +23,7 @@ func protect(port int, next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Cache-Control", "no-store")
 		origin := r.Header.Get("Origin")
 		if !slices.Contains(hosts, r.Host) || (origin != "" && origin != "http://"+r.Host) {

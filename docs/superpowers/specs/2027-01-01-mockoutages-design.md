@@ -74,7 +74,7 @@ same computer.
   `pull_request_target`. A person reviews every challenge.
 
 Known limits, to be stated in SECURITY.md: containers share the kernel on Linux, and the disk a
-container may fill is not capped.
+container may fill is only checked every two seconds.
 
 ## Left to the builder
 
