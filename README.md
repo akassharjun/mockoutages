@@ -52,12 +52,69 @@ is what you know: what really breaks, how it looks from the outside, and how you
 An incident is a folder of text and shell scripts, and you do not need to know Go. Start with
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## How it works
+
+```mermaid
+flowchart LR
+  browser["<b>Your browser</b><br>task, hints, shells"]
+  oncall["<b>oncall</b><br>a Go program that listens<br>on 127.0.0.1 only"]
+  folders[("<b>challenges/</b><br>text and shell scripts")]
+  progress[("<b>progress.json</b><br>times, hints, notes")]
+  subgraph box ["<b>Docker</b>"]
+    system["<b>One container</b><br>the broken system<br>and your root shell,<br>without a network"]
+  end
+  browser <-->|"every request needs<br>a secret token"| oncall
+  folders -->|"read once,<br>at the start"| oncall
+  oncall <--> progress
+  oncall <-->|"start, run scripts,<br>open shells, remove"| system
+```
+
+There is no cloud, no account and no database. `start.sh` builds two things with Docker: the `oncall`
+program, and one Ubuntu image that every incident shares. Then `oncall` runs on your computer, and the
+website is part of it.
+
+**When you start an incident:**
+
+1. `oncall` asks Docker for a new container with no network and few privileges.
+2. It checks from the inside that the container really is locked down. If not, it stops here.
+3. It copies in the incident's files and runs `setup.sh`, which breaks something.
+4. Your browser opens a shell in the container. What you type goes through `oncall` to Docker.
+
+**When you press "Check my fix":** `oncall` runs `check.sh` in the container. It looks at the result,
+not at how you got there. If the system works again, `oncall` compares the commands you ran with the
+steps of a good investigation, and that becomes your report.
+
+**When you reset, switch or stop:** the container is deleted, with everything in it.
+
+| Folder | What is in it |
+| --- | --- |
+| `challenges/` | The incidents, one folder each |
+| `cmd/oncall/` | The command: the website, and the tools to write and test incidents |
+| `internal/challenge/` | Reads an incident's folder and refuses anything unexpected |
+| `internal/sandbox/` | Starts the containers and keeps them locked down |
+| `internal/server/` | The API, the shell connection and the access checks |
+| `internal/progress/` | Saves your results |
+| `images/base/` | The Ubuntu image that every incident runs in |
+| `web/` | The website: plain HTML, CSS and JavaScript |
+
 ## Is it safe?
 
-An incident is code from somebody else that runs as root in a container. It gets no network, none of
-your files and few privileges, and it cannot ask for more. The website answers only to your own
-computer. A container is still not a perfect wall: [SECURITY.md](SECURITY.md) says what is and is not
-covered.
+An incident is code from somebody else that runs as root in a container. These walls are the same for
+every incident, and an incident has no setting to change them:
+
+| If an incident or a website tries to | What stops it |
+| --- | --- |
+| Reach the internet or your home network | The container has no network |
+| Read your files or control Docker | Nothing from your computer is shared with the container |
+| Get more power over your computer | Most of root's privileges are removed and cannot come back |
+| Use up your computer | Limits on memory, CPU and processes. Above 1 GB of disk, it is removed. |
+| Use Mock Outages from another website | Every request needs a secret token, which is new at each start |
+
+A container is still not a perfect wall, above all on Linux, where it shares your kernel.
+[SECURITY.md](SECURITY.md) says what is and is not covered, and how to report a problem.
+
+**Use incidents from this repository, or read them first.** `start.sh` and the Go code run on your
+computer and not in a container, so do not run them from a fork or a pull request you have not read.
 
 ## Good to know
 

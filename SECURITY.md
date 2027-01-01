@@ -10,7 +10,12 @@ Please do not open a public issue. Use **Report a vulnerability** on the reposit
 - No network, no published ports, no folders from your computer, and never the Docker socket.
 - All Linux capabilities are dropped except seven, `no-new-privileges` is set, and Docker's default
   seccomp filter stays on.
-- Limits on memory, CPU, processes, script time and output.
+- Limits on memory, CPU, processes, script time and output. A container that writes more than 1 GB to
+  the disk is removed.
+- Docker can ignore a setting that it does not support. So every new container is asked for its real
+  network, privileges, seccomp filter, memory limit and process limit before anything from the
+  incident is in it. If one is wrong, the incident does not start.
+- `oncall` removes control characters from its errors, because a terminal obeys them.
 - `challenge.yaml` has no setting for any of this, and an unknown setting is an error. So are links
   inside an incident's folder.
 - Its text is rendered without raw HTML, and the site's Content-Security-Policy runs only our own
@@ -25,14 +30,18 @@ Please do not open a public issue. Use **Report a vulnerability** on the reposit
   other users of the same computer.
 
 The settings are in `internal/sandbox/sandbox.go` and `internal/server/security.go`, and tests check
-them against a real container.
+them against a real container. Every change is also checked for known vulnerabilities in Go and in the
+libraries.
 
 ## What we do not defend against
 
 - **A bug in the Linux kernel or in Docker.** On Linux, containers share your kernel. For a stronger
   wall, use [rootless Docker](https://docs.docker.com/engine/security/rootless/) or a virtual
   machine. On macOS, Docker already runs in one.
-- **A full disk.** The space a container can fill is not limited. It is freed when the incident ends.
+- **A disk that is almost full.** The space is checked every two seconds, so a fast program can write a
+  few GB before its container is removed. Removing it frees the space.
+- **Code outside `challenges/`.** `start.sh`, the Go program and the image's Dockerfile run with your
+  own rights. Read them before you run a fork or somebody's pull request.
 - **Building the base image.** It downloads Ubuntu packages, as any Docker build does.
 - **Somebody who already controls your user account.**
 

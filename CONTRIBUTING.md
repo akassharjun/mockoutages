@@ -74,3 +74,7 @@ or the fields of `challenge.yaml`.
 
 Open them against `dev`. One incident or one change each. A maintainer reads every script before
 merging it.
+
+**To try somebody's pull request,** first look at which files it changes. If they are all in
+`challenges/`, run `oncall test <id>` with the `bin/oncall` you already have: their scripts then run
+only in the container. If it changes anything else, read that first, because it runs on your computer.
