@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +40,8 @@ type incident struct {
 	hints       int
 	sawSolution bool
 	solved      bool
+	events      []progress.Event
+	seen        map[int]int // steps of the trail, and the second each was first taken
 }
 
 func New(challenges []*challenge.Challenge, sb *sandbox.Sandbox, store *progress.Store) *Server {
@@ -102,7 +106,43 @@ func (s *Server) change(c *challenge.Challenge, f func(*incident)) bool {
 	return true
 }
 
-func (s *Server) minutes(in incident) int { return int(s.now().Sub(in.startedAt).Minutes()) }
+func (s *Server) seconds(in incident) int { return int(s.now().Sub(in.startedAt).Seconds()) }
+
+// record adds something to the incident's report. Hold mu, or own the incident.
+func (s *Server) record(in *incident, kind, text string) {
+	in.events = append(in.events, progress.Event{Second: s.seconds(*in), Kind: kind, Text: text})
+}
+
+// look finds out which steps of the trail were taken. Call it while the container still exists. The
+// report is a bonus, so a failure is only logged.
+func (s *Server) look(ctx context.Context, in incident) map[int]int {
+	history, err := s.sandbox.History(ctx, in.container)
+	if err != nil {
+		log.Printf("could not read the shell history: %v", err)
+	}
+	seen := seenSteps(history, in.challenge.Trail, in.startedAt)
+	for i, second := range in.seen {
+		if now, ok := seen[i]; !ok || second < now {
+			seen[i] = second
+		}
+	}
+	return seen
+}
+
+// result is what the report shows.
+func (s *Server) result(in incident) progress.Entry {
+	e := progress.Entry{SolvedAt: s.now().UTC(), Seconds: s.seconds(in), Hints: in.hints, SawSolution: in.sawSolution,
+		Events: append([]progress.Event{}, in.events...), Missed: []progress.Step{}}
+	for i, step := range in.challenge.Trail {
+		if second, ok := in.seen[i]; ok {
+			e.Events = append(e.Events, progress.Event{Second: min(second, e.Seconds), Kind: "step", Text: step.Text})
+		} else {
+			e.Missed = append(e.Missed, progress.Step{Text: step.Text, Command: step.Command})
+		}
+	}
+	slices.SortStableFunc(e.Events, func(a, b progress.Event) int { return a.Second - b.Second })
+	return e
+}
 
 var errNotActive = errors.New("this incident is not running, start it first")
 
@@ -150,7 +190,7 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request, c *challenge.Cha
 	}
 	elapsed := 0
 	if running {
-		elapsed = int(s.now().Sub(in.startedAt).Seconds())
+		elapsed = s.seconds(in)
 	}
 	reply(w, map[string]any{
 		"challenge": summarise(c, s.progress.All()),
@@ -168,18 +208,20 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request, c *challenge.Chal
 	s.work.Lock()
 	defer s.work.Unlock()
 	next := &incident{challenge: c, startedAt: s.now()}
+	// A closed tab must not leave a half-built container, so the browser cannot cancel this.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Minute)
+	defer cancel()
 	old := s.setActive(nil)
 	if old != nil {
 		if old.challenge == c && !old.solved {
 			next.startedAt, next.hints, next.sawSolution = old.startedAt, old.hints, old.sawSolution
+			next.events, next.seen = old.events, s.look(ctx, *old)
+			s.record(next, "reset", "")
 		}
 		if err := s.sandbox.Remove(old.container); err != nil {
 			log.Printf("could not remove the previous container: %v", err)
 		}
 	}
-	// A closed tab must not leave a half-built container, so the browser cannot cancel this.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Minute)
-	defer cancel()
 	id, err := s.sandbox.Start(ctx, c)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err)
@@ -208,12 +250,15 @@ func (s *Server) check(w http.ResponseWriter, r *http.Request, c *challenge.Chal
 		if message == "" {
 			message = "It is still broken"
 		}
+		if !in.solved {
+			s.change(c, func(in *incident) { s.record(in, "check", message) })
+		}
 		reply(w, map[string]any{"solved": false, "message": message})
 		return
 	}
 	if !in.solved {
-		e := progress.Entry{SolvedAt: s.now(), Minutes: s.minutes(in), Hints: in.hints, SawSolution: in.sawSolution}
-		if err := s.progress.Solve(c.ID, e); err != nil {
+		in.seen = s.look(r.Context(), in)
+		if err := s.progress.Solve(c.ID, s.result(in)); err != nil {
 			fail(w, http.StatusInternalServerError, err)
 			return
 		}
@@ -223,7 +268,14 @@ func (s *Server) check(w http.ResponseWriter, r *http.Request, c *challenge.Chal
 }
 
 func (s *Server) hint(w http.ResponseWriter, r *http.Request, c *challenge.Challenge) {
-	if !s.change(c, func(in *incident) { in.hints = min(in.hints+1, len(c.Hints)) }) {
+	if !s.change(c, func(in *incident) {
+		if in.hints < len(c.Hints) {
+			in.hints++
+			if !in.solved {
+				s.record(in, "hint", strconv.Itoa(in.hints))
+			}
+		}
+	}) {
 		fail(w, http.StatusConflict, errNotActive)
 		return
 	}
@@ -231,7 +283,12 @@ func (s *Server) hint(w http.ResponseWriter, r *http.Request, c *challenge.Chall
 }
 
 func (s *Server) solution(w http.ResponseWriter, r *http.Request, c *challenge.Challenge) {
-	s.change(c, func(in *incident) { in.sawSolution = true })
+	s.change(c, func(in *incident) {
+		if !in.sawSolution && !in.solved {
+			s.record(in, "solution", "")
+		}
+		in.sawSolution = true
+	})
 	reply(w, map[string]any{"solution": c.Solution})
 }
 

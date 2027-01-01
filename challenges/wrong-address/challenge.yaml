@@ -7,3 +7,10 @@ hints:
   - "Split the problem in two. Is the service listening (`ss -ltn`)? And which IP does the name turn into (`curl -v`)?"
   - "`getent hosts payments.lab` resolves a name the way programs do. Is that the address the service listens on?"
   - "A file is consulted before DNS. Find it, and edit it with `nano`. (`sed -i` fails there because Docker mounts that file.)"
+trail:
+  - step: "Check that the service is listening"
+    seen: '\b(ss|netstat|lsof)\b'
+  - step: "Resolve the name the way programs do"
+    seen: '\bgetent\b|\bping\b|curl .*-\w*v\b'
+  - step: "Look in /etc/hosts"
+    seen: '/etc/hosts'

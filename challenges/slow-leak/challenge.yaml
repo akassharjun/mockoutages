@@ -7,3 +7,10 @@ hints:
   - "Read the log. Which limit did the app reach? What could it be holding that it no longer needs?"
   - "`ls -l /proc/<PID>/fd` shows what a process has open. Restart the app, send a few requests, and look again after each one."
   - "`os.open` returns a number that stays open until `os.close`. Look at `load()`: who closes it? `with open(path, \"rb\") as f:` closes the file for you."
+trail:
+  - step: "Read the log"
+    seen: 'avatars\.log'
+  - step: "Look at the files the process has open"
+    seen: '/fd\b|\blsof\b'
+  - step: "Check how many it may open"
+    seen: 'limits|\bulimit\b'

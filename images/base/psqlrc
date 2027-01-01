@@ -1,0 +1,4 @@
+\set QUIET on
+-- Only the learner's shells read this file. It lets the report after an incident mention SQL steps.
+set log_statement = 'all';
+\unset QUIET

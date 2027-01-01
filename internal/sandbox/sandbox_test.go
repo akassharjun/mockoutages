@@ -3,6 +3,7 @@
 package sandbox
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,9 +19,9 @@ func start(t *testing.T, setup string) (*Sandbox, string) {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "probe")
 	files := map[string]string{
-		"challenge.yaml":  "title: Probe\npage: A probe for the tests\ntopic: linux\ndifficulty: easy\nminutes: 5\nhints: [a, b]\n",
+		"challenge.yaml":  "title: Probe\npage: A probe for the tests\ntopic: linux\ndifficulty: easy\nminutes: 5\nhints: [a, b]\ntrail: [{step: one, seen: x}, {step: two, seen: x}]\n",
 		"task.md":         "x",
-		"solution.md":     "x",
+		"solution.md":     "```\nx\n```\n",
 		"setup.sh":        setup,
 		"check.sh":        "true",
 		"solve.sh":        "true",
@@ -120,6 +121,37 @@ func TestRunStopsScriptsThatNeverEnd(t *testing.T) {
 	}
 	if out := run(t, s, id, "head -c 100000 /dev/zero | tr '\\0' x"); len(out) != maxOutput {
 		t.Errorf("output is %d bytes, want it cut at %d", len(out), maxOutput)
+	}
+}
+
+func TestHistoryHoldsWhatWasTyped(t *testing.T) {
+	t.Parallel()
+	s, id := start(t, "start-postgres")
+	sh, err := s.Shell(t.Context(), id, 200, 40)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sh.Close()
+	go io.Copy(io.Discard, sh)
+	// An app that reaches Postgres from the same shell must not be recorded, and must not break.
+	app := `python3 -c "import psycopg2; psycopg2.connect('dbname=shop').cursor().execute('select 1111')" && touch /tmp/app-ok`
+	for _, line := range []string{"df -i /logs", app, "psql shop", "select 2222;", "\\d pg_class"} {
+		if _, err := sh.Write([]byte(line + "\n")); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(700 * time.Millisecond)
+	}
+	got, err := s.History(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"\ndf -i /logs", "statement: select 2222;", "pg_index"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("history does not hold %q: %s", want, got)
+		}
+	}
+	if strings.Contains(got, "statement: select 1111") || run(t, s, id, "ls /tmp/app-ok") != "/tmp/app-ok" {
+		t.Errorf("the app was recorded or failed: %s", got)
 	}
 }
 

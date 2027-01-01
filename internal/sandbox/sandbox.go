@@ -29,7 +29,7 @@ const (
 
 	SetupLimit = 60 * time.Second
 	CheckLimit = 45 * time.Second
-	maxOutput  = 16 << 10
+	maxOutput  = 64 << 10
 	label      = "mockoutages.role"
 )
 
@@ -169,6 +169,14 @@ func (s *Sandbox) Run(ctx context.Context, id, script string, limit time.Duratio
 	return Result{info.ExitCode, strings.TrimSpace(out.String())}, nil
 }
 
+// History returns what was typed in the container's shells and in psql, with times. An incident runs
+// as root and could forge it, so use it only for the learner's own report.
+func (s *Sandbox) History(ctx context.Context, id string) (string, error) {
+	res, err := s.Run(ctx, id, `tail -c 20000 /root/.bash_history; echo
+grep -h -A20 'LOG:  statement: ' /var/log/postgresql/*.log | tail -c 40000`, 5*time.Second)
+	return res.Output, err
+}
+
 // limitedBuffer keeps the first maxOutput bytes and drops the rest.
 type limitedBuffer struct{ bytes.Buffer }
 
@@ -192,8 +200,12 @@ func (s *Sandbox) Shell(ctx context.Context, id string, cols, rows uint) (*Shell
 	pidFile := "/run/oncall-shell-" + rand.Text()
 	size := client.ConsoleSize{Height: rows, Width: cols}
 	exec, err := s.docker.ExecCreate(ctx, id, client.ExecCreateOptions{
-		Cmd:         []string{"sh", "-c", `echo $$ > "$1"; exec bash`, "sh", pidFile},
-		Env:         []string{"TERM=xterm-256color", "HOME=/root"},
+		Cmd: []string{"sh", "-c", `echo $$ > "$1"; exec bash`, "sh", pidFile},
+		Env: []string{
+			"TERM=xterm-256color", "HOME=/root",
+			// For History: bash saves each command with its time, and psql asks Postgres to log it.
+			"PROMPT_COMMAND=history -a", "HISTTIMEFORMAT=%H:%M:%S ", "PSQLRC=/usr/local/share/psqlrc",
+		},
 		WorkingDir:  "/root",
 		TTY:         true,
 		ConsoleSize: size,

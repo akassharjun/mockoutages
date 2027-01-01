@@ -12,4 +12,5 @@ RUN rm -f /etc/dpkg/dpkg.cfg.d/excludes && apt-get update \
     && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --no-create-home app
 COPY start-postgres /usr/local/bin/
+COPY psqlrc /usr/local/share/
 WORKDIR /root

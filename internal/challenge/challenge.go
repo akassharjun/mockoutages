@@ -43,7 +43,19 @@ type Manifest struct {
 	Difficulty string   `yaml:"difficulty"`
 	Minutes    int      `yaml:"minutes"`
 	Hints      []string `yaml:"hints"`
+	Trail      []Step   `yaml:"trail"`
 }
+
+// Step is one thing a good investigation does. The report after an incident says which ones the
+// learner took, by looking for Seen in the commands they ran.
+type Step struct {
+	Text    string `yaml:"step"`
+	Seen    string `yaml:"seen"` // regular expression, upper and lower case are the same
+	Command string `yaml:"-"`    // the example in solution.md
+	pattern *regexp.Regexp
+}
+
+func (s Step) Matches(command string) bool { return s.pattern.MatchString(command) }
 
 type Challenge struct {
 	ID string
@@ -83,6 +95,9 @@ func LoadAll(root string) ([]*Challenge, error) {
 	}
 	slices.SortFunc(all, func(a, b *Challenge) int {
 		if d := slices.Index(Difficulties, a.Difficulty) - slices.Index(Difficulties, b.Difficulty); d != 0 {
+			return d
+		}
+		if d := a.Minutes - b.Minutes; d != 0 {
 			return d
 		}
 		return strings.Compare(a.Title, b.Title)
@@ -167,6 +182,9 @@ func Load(dir string) (*Challenge, error) {
 	if err := c.Manifest.validate(); err != nil {
 		return nil, fmt.Errorf("challenge.yaml: %w", err)
 	}
+	if err := c.Manifest.findCommands(text["solution.md"]); err != nil {
+		return nil, err
+	}
 	c.Setup, c.Check, c.Solve = text["setup.sh"], text["check.sh"], text["solve.sh"]
 	if c.Task, err = render(text["task.md"]); err != nil {
 		return nil, fmt.Errorf("task.md: %w", err)
@@ -192,10 +210,51 @@ func (m Manifest) validate() error {
 		return errors.New("minutes must be between 5 and 120")
 	case len(m.Hints) < 2 || len(m.Hints) > 5:
 		return errors.New("give 2 to 5 hints, each more specific than the last")
+	case len(m.Trail) < 2 || len(m.Trail) > 6:
+		return errors.New("give a trail of 2 to 6 steps that a good investigation takes")
 	}
 	for i, h := range m.Hints {
 		if length(h) == 0 || length(h) > 400 {
 			return fmt.Errorf("hint %d must be 1 to 400 characters", i+1)
+		}
+	}
+	for i, s := range m.Trail {
+		if length(s.Text) < 3 || length(s.Text) > 80 {
+			return fmt.Errorf("trail step %d must be 3 to 80 characters", i+1)
+		}
+		pattern, err := regexp.Compile("(?i)" + s.Seen)
+		if err != nil || s.Seen == "" {
+			return fmt.Errorf("trail step %d needs a valid regular expression in seen: %w", i+1, err)
+		}
+		m.Trail[i].pattern = pattern
+	}
+	return nil
+}
+
+var comment = regexp.MustCompile(`\s+(#|--) .*$`)
+
+// findCommands gives every step its example from a code block in solution.md. It also proves that
+// the step's pattern matches something, and that the solution explains each step.
+func (m Manifest) findCommands(solution string) error {
+	code := false
+	for line := range strings.Lines(solution) {
+		if strings.HasPrefix(line, "```") {
+			code = !code
+			continue
+		}
+		if !code {
+			continue
+		}
+		command := strings.TrimSpace(comment.ReplaceAllString(strings.TrimSpace(line), ""))
+		for i, s := range m.Trail {
+			if s.Command == "" && s.Matches(command) {
+				m.Trail[i].Command = command
+			}
+		}
+	}
+	for i, s := range m.Trail {
+		if s.Command == "" {
+			return fmt.Errorf("solution.md: no command matches trail step %d, %q", i+1, s.Text)
 		}
 	}
 	return nil

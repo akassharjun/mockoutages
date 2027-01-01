@@ -5,6 +5,7 @@ curl -i --cacert /srv/edge/edge.crt https://localhost:8444    # 301 to the same 
 tail /srv/site/access.log                                     # the site itself sends the 301
 nano /srv/site/nginx.conf                                     # if ($http_x_forwarded_proto = http) {
 nginx -c /srv/site/nginx.conf -s reload
+curl -i http://localhost:8089                                 # still redirects, as it should
 ```
 
 Moving the redirect to the edge works too, because the edge knows what the customer used.
