@@ -12,6 +12,10 @@ updates:
     target-branch: dev
     schedule: {interval: monthly}
     groups: {images: {patterns: ["*"]}}
+    ignore:
+      # Incidents depend on what Ubuntu 24.04 has, such as Postgres 16. Updates of 24.04 itself still come.
+      - dependency-name: ubuntu
+        versions: ["> 24.04"]
   - package-ecosystem: github-actions
     directory: /
     target-branch: dev

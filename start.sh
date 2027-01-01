@@ -6,6 +6,7 @@ cd "$(dirname "$0")"
 fail() { echo "$1" >&2; exit 1; }
 command -v docker >/dev/null || fail "Docker is not installed. See https://docs.docker.com/get-started/get-docker/"
 docker info >/dev/null 2>&1 || fail "Docker is not running. Start it and try again."
+docker buildx version >/dev/null 2>&1 || fail "Docker's buildx plugin is missing. See https://github.com/docker/buildx#installing"
 
 case "$(uname -s)" in
   Darwin) os=darwin ;;

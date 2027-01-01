@@ -15,7 +15,9 @@ After each fix you get a short report: how long it took, what happened when, and
 
 ## Start
 
-You need Docker (Docker Desktop, OrbStack, Colima or Docker Engine) on macOS, Linux or WSL 2.
+You need Docker (Docker Desktop, OrbStack, Colima or Docker Engine) on macOS, Linux or WSL 2. With
+Colima or Docker Engine, you may have to install Docker's [buildx](https://github.com/docker/buildx#installing)
+plugin too.
 
     git clone https://github.com/akassharjun/mockoutages.git
     cd mockoutages
