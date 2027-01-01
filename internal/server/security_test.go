@@ -21,11 +21,11 @@ func TestOnlyOurOwnPageIsServed(t *testing.T) {
 		{"other port", "GET", "/", "127.0.0.1:80", nil, 403},
 		{"API without token", "POST", "/api/stop", "127.0.0.1:9110", nil, 401},
 		{"API with wrong token", "POST", "/api/stop", "127.0.0.1:9110", map[string]string{"Authorization": "Bearer nope"}, 401},
-		{"terminal without token", "GET", "/api/terminal", "127.0.0.1:9110", map[string]string{"Sec-WebSocket-Protocol": "oncall"}, 401},
+		{"terminal without token", "GET", "/api/terminal", "127.0.0.1:9110", map[string]string{"Sec-WebSocket-Protocol": "mockoutages"}, 401},
 		{"foreign page with token", "GET", "/api/terminal", "127.0.0.1:9110", map[string]string{"Authorization": "Bearer secret", "Origin": "http://evil.example"}, 403},
 		{"page on another local port", "POST", "/api/stop", "127.0.0.1:9110", map[string]string{"Authorization": "Bearer secret", "Origin": "http://127.0.0.1:3000"}, 403},
 		{"own page with token", "GET", "/api/terminal", "127.0.0.1:9110", map[string]string{"Authorization": "Bearer secret", "Origin": "http://127.0.0.1:9110"}, 409},
-		{"own socket with token", "GET", "/api/terminal", "127.0.0.1:9110", map[string]string{"Sec-WebSocket-Protocol": "oncall, secret"}, 409},
+		{"own socket with token", "GET", "/api/terminal", "127.0.0.1:9110", map[string]string{"Sec-WebSocket-Protocol": "mockoutages, secret"}, 409},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

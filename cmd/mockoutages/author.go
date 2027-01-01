@@ -114,7 +114,7 @@ trail:
 	"setup.sh": "# Runs as root in a fresh container. Break something here.\necho broken > /srv/state\n",
 	"check.sh": "# Exit 0 when it is fixed. Otherwise print one line and exit 1.\n" +
 		"[ \"$(cat /srv/state)\" = fixed ] || { echo \"/srv/state does not say fixed\"; exit 1; }\n",
-	"solve.sh": "# The fix. oncall test runs it, learners never see it.\necho fixed > /srv/state\n",
+	"solve.sh": "# The fix. mockoutages test runs it, learners never see it.\necho fixed > /srv/state\n",
 }
 
 func scaffold(id string) error {
@@ -130,6 +130,6 @@ func scaffold(id string) error {
 	if _, err := challenge.Load(dir); err != nil {
 		return errors.Join(fmt.Errorf("%s: %w", id, err), os.RemoveAll(dir))
 	}
-	fmt.Printf("Created %s. Edit it, then run: oncall test %s\n", dir, filepath.Base(id))
+	fmt.Printf("Created %s. Edit it, then run: mockoutages test %s\n", dir, filepath.Base(id))
 	return nil
 }

@@ -173,7 +173,7 @@ func TestTerminal(t *testing.T) {
 	x := open(t, "terminal-test")
 	x.call("POST", "challenges/port-thief/start", "", 200)
 	ws, _, err := websocket.Dial(t.Context(), x.http.URL+"/api/terminal?cols=91&rows=33", &websocket.DialOptions{
-		Subprotocols: []string{"oncall", "secret"},
+		Subprotocols: []string{"mockoutages", "secret"},
 	})
 	if err != nil {
 		t.Fatal(err)

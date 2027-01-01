@@ -1,4 +1,4 @@
-// Command oncall serves Mock Outages on this computer, and helps to write challenges for it.
+// Command mockoutages serves Mock Outages on this computer, and helps to write challenges for it.
 package main
 
 import (
@@ -14,10 +14,10 @@ import (
 )
 
 const usage = `Usage:
-  oncall               open the website (flags: -port 9110, -no-browser)
-  oncall new <id>      create a challenge folder to fill in
-  oncall lint          check every challenge folder, without Docker
-  oncall test [id...]  prove that challenges start broken and that solve.sh fixes them
+  mockoutages               open the website (flags: -port 9110, -no-browser)
+  mockoutages new <id>      create a challenge folder to fill in
+  mockoutages lint          check every challenge folder, without Docker
+  mockoutages test [id...]  prove that challenges start broken and that solve.sh fixes them
 
 Run it from the repository's folder.
 `
@@ -29,7 +29,7 @@ func main() {
 	defer stop()
 	if err := run(ctx, os.Args[1:]); err != nil {
 		if !errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(os.Stderr, "oncall:", printable(err))
+			fmt.Fprintln(os.Stderr, "mockoutages:", printable(err))
 		}
 		os.Exit(1)
 	}
