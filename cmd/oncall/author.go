@@ -54,7 +54,7 @@ func test(ctx context.Context, ids []string) error {
 			begin := time.Now()
 			if err := prove(ctx, sb, c); err != nil {
 				failed[i] = true
-				fmt.Printf("FAIL  %s: %v\n", c.ID, err)
+				fmt.Printf("FAIL  %s: %s\n", c.ID, printable(err))
 				return
 			}
 			fmt.Printf("ok    %s (%.1fs)\n", c.ID, time.Since(begin).Seconds())

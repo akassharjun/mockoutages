@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
+	"unicode"
 )
 
 const usage = `Usage:
@@ -27,10 +29,21 @@ func main() {
 	defer stop()
 	if err := run(ctx, os.Args[1:]); err != nil {
 		if !errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(os.Stderr, "oncall:", err)
+			fmt.Fprintln(os.Stderr, "oncall:", printable(err))
 		}
 		os.Exit(1)
 	}
+}
+
+// printable drops control characters. Errors can quote a challenge, and a terminal obeys the codes in
+// what it shows: they can rewrite the screen or hide text.
+func printable(err error) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\n' || unicode.IsPrint(r) {
+			return r
+		}
+		return -1
+	}, err.Error())
 }
 
 func run(ctx context.Context, args []string) error {
