@@ -1,4 +1,4 @@
-module github.com/akassharjun/firstoncall
+module github.com/akassharjun/mockoutages
 
 go 1.26.1
 

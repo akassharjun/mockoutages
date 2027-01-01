@@ -19,18 +19,18 @@ import (
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 
-	"github.com/akassharjun/firstoncall/internal/challenge"
+	"github.com/akassharjun/mockoutages/internal/challenge"
 )
 
 const (
 	// Image is built from images/base. The Docker API never downloads it, so nobody can publish
 	// a replacement under the same name.
-	Image = "firstoncall-base:latest"
+	Image = "mockoutages-base:latest"
 
 	SetupLimit = 60 * time.Second
 	CheckLimit = 45 * time.Second
 	maxOutput  = 16 << 10
-	label      = "firstoncall.role"
+	label      = "mockoutages.role"
 )
 
 var capabilities = []string{
@@ -64,7 +64,7 @@ func (s *Sandbox) Start(ctx context.Context, c *challenge.Challenge) (id string,
 	pids, useInit := int64(256), true
 	const memory = 512 << 20
 	created, err := s.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
-		Name: "firstoncall-" + c.ID + "-" + strings.ToLower(rand.Text()[:6]),
+		Name: "mockoutages-" + c.ID + "-" + strings.ToLower(rand.Text()[:6]),
 		Config: &container.Config{
 			Image:    Image,
 			Hostname: "oncall",

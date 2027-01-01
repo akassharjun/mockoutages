@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds First On Call with Docker and starts it. The first time takes a few minutes.
+# Builds Mock Outages with Docker and starts it. The first time takes a few minutes.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -18,10 +18,10 @@ case "$(uname -m)" in
   *) fail "This processor is not supported: $(uname -m)" ;;
 esac
 
-if ! { docker build --quiet --tag firstoncall-base images/base >/dev/null &&
+if ! { docker build --quiet --tag mockoutages-base images/base >/dev/null &&
   docker build --quiet --build-arg GOOS=$os --build-arg GOARCH=$arch --output type=local,dest=bin . >/dev/null; }; then
   # Without internet Docker may fail to look up its base images, although nothing has changed.
-  if [ ! -x bin/oncall ] || ! docker image inspect firstoncall-base >/dev/null 2>&1; then
+  if [ ! -x bin/oncall ] || ! docker image inspect mockoutages-base >/dev/null 2>&1; then
     fail "The build failed. See the messages above."
   fi
   echo "The build failed, so this starts the version from last time." >&2

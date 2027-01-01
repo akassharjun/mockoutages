@@ -1,4 +1,4 @@
-// Command oncall serves First On Call on this computer, and helps to write challenges for it.
+// Command oncall serves Mock Outages on this computer, and helps to write challenges for it.
 package main
 
 import (

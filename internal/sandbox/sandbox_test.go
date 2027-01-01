@@ -11,7 +11,7 @@ import (
 
 	"github.com/moby/moby/client"
 
-	"github.com/akassharjun/firstoncall/internal/challenge"
+	"github.com/akassharjun/mockoutages/internal/challenge"
 )
 
 func start(t *testing.T, setup string) (*Sandbox, string) {

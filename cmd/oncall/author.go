@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/akassharjun/firstoncall/internal/challenge"
-	"github.com/akassharjun/firstoncall/internal/sandbox"
+	"github.com/akassharjun/mockoutages/internal/challenge"
+	"github.com/akassharjun/mockoutages/internal/sandbox"
 )
 
 func lint() error {
