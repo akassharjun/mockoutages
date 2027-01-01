@@ -18,7 +18,55 @@ export function prose(html) {
     link.target = "_blank";
     link.rel = "noreferrer";
   }
+  for (const pre of node.querySelectorAll("pre")) pre.replaceWith(block(pre.firstElementChild));
+  for (const code of node.querySelectorAll("td > code:only-child")) {
+    if (code.parentElement.textContent === code.textContent) code.replaceWith(command(code.textContent));
+  }
+  for (const code of node.querySelectorAll(":not(button) > code")) {
+    code.replaceWith(copies(el("button", { className: "inline" }, el("code", {}, code.textContent)), code.textContent));
+  }
+  for (const p of node.querySelectorAll("p")) {
+    if (p.firstChild?.nodeName === "STRONG" && p.firstChild.textContent === "Goal:") p.className = "goal";
+  }
   return node;
+}
+
+// A code block becomes one row per command, with its comment below. Other code stays in one piece.
+function block(code) {
+  const text = code.textContent.trimEnd();
+  const lines = text.split("\n");
+  const language = code.className.replace("language-", "");
+  if (!["", "sql"].includes(language) || lines.some((line) => /^\s|\\$/.test(line))) {
+    return el("div", { className: "code" }, el("pre", {}, el("code", {}, text)),
+      copies(el("button", { className: "copy" }, "Copy"), text));
+  }
+  return el("div", { className: "commands" }, ...lines.filter(Boolean).map((line) => {
+    const [, typed, comment] = line.match(language ? /^(.*?)(?:\s+-- (.*))?$/ : /^(.*?)(?:\s+# (.*))?$/);
+    return el("div", {}, command(typed), comment && el("p", {}, comment));
+  }));
+}
+
+// A command or path: click it to copy it, or put it into the shell. Nothing runs until you press Enter.
+export function command(text) {
+  return el("div", { className: "command" },
+    copies(el("button", { className: "text" }, el("code", {}, text)), text),
+    el("button", { className: "type", title: "Put it in the shell", ariaLabel: `Put it in the shell: ${text}`, onclick: ({ target }) =>
+      target.dispatchEvent(new CustomEvent("type-in-shell", { bubbles: true, detail: clean(text) })) }));
+}
+
+// Challenges come from strangers, so nothing invisible may reach the clipboard or the shell.
+const clean = (text) => text.replace(/[^\P{C}\n]/gu, "");
+
+function copies(button, text) {
+  button.title = "Copy";
+  button.addEventListener("click", async () => {
+    let said = "Copied";
+    try { await navigator.clipboard.writeText(clean(text)); } catch { said = "Could not copy"; }
+    button.dataset.said = said;
+    document.getElementById("live").textContent = said;
+    setTimeout(() => { delete button.dataset.said; document.getElementById("live").textContent = ""; }, 1400);
+  });
+  return button;
 }
 
 export const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;

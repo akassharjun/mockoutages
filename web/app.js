@@ -114,6 +114,15 @@ class Shells {
     }
   }
 
+  // Puts text at the prompt, as a paste. The learner presses Enter.
+  type(text) {
+    const shell = this.current?.term ? this.current : this.list.find((pane) => pane.term);
+    if (!shell) return;
+    if (shell !== this.current) this.show(shell);
+    shell.term.paste(text);
+    shell.term.focus();
+  }
+
   close() {
     const closing = this.list;
     this.list = [];
@@ -138,8 +147,8 @@ function incident(id, data, active, challenges) {
 
   const time = el("span");
   const lcd = el("div", { className: "lcd" });
-  const hints = el("section");
-  const solution = el("section");
+  const help = el("section", { className: "help" });
+  let solution = "";
   const message = el("output");
   const check = el("button", { className: "primary" }, "Check my fix");
   const reset = el("button", {}, "Reset");
@@ -149,7 +158,7 @@ function incident(id, data, active, challenges) {
     el("section", { className: "brief", ariaLabel: "Incident" },
       el("div", { className: "scroll" }, lcd,
         el("div", {}, el("h1", {}, c.title), el("p", { className: "meta" }, `${capital(c.topic)}, ${c.difficulty}, about ${c.minutes} minutes`)),
-        prose(data.task), hints, solution),
+        prose(data.task), help),
       actions),
     screen);
 
@@ -180,36 +189,40 @@ function incident(id, data, active, challenges) {
     check.hidden = !data.running || data.solved;
     reset.textContent = data.solved ? "Do it again" : "Reset";
     actions.hidden = !data.running;
-    hints.hidden = !data.running || (data.solved && !data.hints.length);
-    solution.hidden = !data.running || data.solved; // the report has its own
-    drawHints();
+    page.classList.toggle("running", data.running);
+    help.hidden = !data.running || data.solved; // the report has the solution
+    drawHelp();
   };
 
-  const drawHints = () => {
-    const left = data.hintCount - data.hints.length;
-    hints.replaceChildren(
-      el("h2", {}, "Hints"),
-      data.hints.length ? el("ol", { className: "hints" }, ...data.hints.map((h) => el("li", {}, prose(h)))) : "",
-      !data.solved && left > 0
-        ? el("button", { onclick: async (e) => busy(e.target, "Fetching", async () => {
-            data.hints = (await api("POST", `challenges/${id}/hint`)).hints;
-            drawHints();
-          }) }, data.hints.length ? `Give me another hint (${left} left)` : "Give me a hint")
-        : "");
-  };
-
-  const drawSolution = () => {
-    const open = async () => {
-      const { solution: html } = await api("POST", `challenges/${id}/solution`);
-      solution.replaceChildren(el("h2", {}, "Solution"), prose(html));
+  // Help, from a nudge to the answer. Each step is one row, and the solution is the last one.
+  const drawHelp = () => {
+    const open = data.hints.length;
+    const row = (name, state, ...content) => el("li", { className: state }, el("strong", {}, name), ...content);
+    const hint = (i) => {
+      if (i < open) return row(`Hint ${i + 1}`, "open", prose(data.hints[i]));
+      if (i > open) return row(`Hint ${i + 1}`, "shut");
+      const button = el("button", { onclick: () => busy(button, "Opening", async () => {
+        data.hints = (await api("POST", `challenges/${id}/hint`)).hints;
+        drawHelp();
+      }) }, "Open");
+      return row(`Hint ${i + 1}`, "next", button);
     };
-    const button = el("button", { className: "plain", onclick: () => {
-      if (data.solved || c.result || minutes() >= SOLUTION_WAIT) return busy(button, "Fetching", open);
-      solution.replaceChildren(
-        el("p", {}, `You're ${count(minutes(), "minute")} in. Most of the learning happens in the first ${SOLUTION_WAIT}.`),
-        el("button", { className: "plain", onclick: (e) => busy(e.target, "Fetching", open) }, "Show it anyway"));
-    } }, "Show the solution");
-    solution.replaceChildren(button);
+    help.replaceChildren(el("h2", {}, "Stuck?"), el("ol", {}, ...Array.from({ length: data.hintCount }, (_, i) => hint(i)),
+      solution ? row("Solution", "open", prose(solution)) : row("Solution", "next", solutionButton())));
+  };
+
+  const solutionButton = () => {
+    const open = (button) => busy(button, "Opening", async () => {
+      ({ solution } = await api("POST", `challenges/${id}/solution`));
+      drawHelp();
+    });
+    const button = el("button", { onclick: () => {
+      if (c.result || minutes() >= SOLUTION_WAIT) return open(button);
+      const sure = el("button", { onclick: () => open(sure) }, "Open it anyway");
+      button.replaceWith(sure, el("p", {}, `You're ${count(minutes(), "minute")} in. Most of the learning happens in the first ${SOLUTION_WAIT}.`));
+      sure.focus();
+    } }, "Open");
+    return button;
   };
 
   const other = active && active !== id && challenges.find((o) => o.id === active);
@@ -230,10 +243,10 @@ function incident(id, data, active, challenges) {
   const start = async () => {
     await api("POST", `challenges/${id}/start`);
     const fresh = await api("GET", `challenges/${id}`);
+    if (data.solved) solution = ""; // a new try starts with the answer hidden
     Object.assign(data, fresh);
     began = Date.now() - data.elapsed * 1000;
     drawState();
-    drawSolution();
     openShells();
   };
 
@@ -248,14 +261,13 @@ function incident(id, data, active, challenges) {
     challenges.find((o) => o.id === id).result = r.result;
     score(challenges);
     drawState();
-    drawSolution();
     shells.openReport(showReport());
   });
   reset.onclick = () => busy(reset, "Resetting", start);
 
   main.replaceChildren(page);
+  page.addEventListener("type-in-shell", ({ detail }) => shells?.type(detail));
   drawState();
-  drawSolution();
   if (data.running) {
     openShells();
     if (data.solved) shells.openReport(showReport());

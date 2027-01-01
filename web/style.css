@@ -31,6 +31,7 @@
 *, ::before, ::after { box-sizing: border-box; }
 [hidden] { display: none !important; } /* stronger than the display of a button */
 html, body { height: 100%; }
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 body {
   margin: 0;
   display: flex;
@@ -60,7 +61,6 @@ button:hover, .button:hover { border-color: currentColor; }
 button:disabled { opacity: .6; cursor: progress; }
 .primary { border-color: var(--blue); background: var(--blue); color: var(--on-blue); }
 .primary:hover { border-color: var(--ink); }
-.plain { padding: 0; border: 0; color: var(--blue); text-decoration: underline; }
 
 .top {
   display: flex;
@@ -179,7 +179,7 @@ main { flex: 1; min-height: 0; }
 .log .resolved { color: var(--fixed); }
 .missed { margin: 0 0 1rem; padding: 0; list-style: none; }
 .missed li + li { margin-top: .9rem; }
-.missed code { display: block; margin-top: .25rem; padding: .5rem .7rem; border-radius: 6px; background: var(--desk); font: .875rem/1.5 var(--mono); overflow-wrap: anywhere; }
+.missed .command { margin-top: .25rem; }
 .quiet { color: var(--quiet); font-size: .9375rem; }
 .report textarea {
   width: 100%; margin-bottom: .6rem; padding: .6rem; border: 1px solid var(--line); border-radius: 6px;
@@ -189,7 +189,7 @@ main { flex: 1; min-height: 0; }
 .onward { display: flex; flex-wrap: wrap; gap: .75rem; }
 
 /* Incident */
-.incident { display: grid; grid-template-columns: minmax(20rem, 27rem) minmax(0, 1fr); height: 100%; }
+.incident { display: grid; grid-template-columns: minmax(21rem, 29rem) minmax(0, 1fr); height: 100%; }
 .brief { display: flex; flex-direction: column; min-height: 0; background: var(--paper); }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 1.25rem; }
 .scroll > * + * { margin-top: 1.25rem; }
@@ -200,16 +200,61 @@ main { flex: 1; min-height: 0; }
 .actions output { flex-basis: 100%; color: var(--broken); font-weight: 600; overflow-wrap: anywhere; }
 .actions output:empty { display: none; }
 
-.prose > * + * { margin-top: .8em; }
-.prose code { padding: .1em .3em; border-radius: 4px; background: var(--desk); font: .875em/1.5 var(--mono); overflow-wrap: anywhere; }
-.prose pre { margin-bottom: 0; padding: .8rem; border-radius: 6px; background: var(--desk); overflow-x: auto; }
-.prose pre code { padding: 0; background: none; overflow-wrap: normal; }
-.prose table { border-collapse: collapse; width: 100%; }
+.prose > * + * { margin-top: .9em; }
+.prose code, .prose pre { font: .875em/1.5 var(--mono); }
+.goal { padding: .8rem 1rem; border-radius: 8px; background: color-mix(in srgb, var(--fixed) 14%, var(--paper)); }
+.goal strong:first-child { color: var(--fixed); }
+.goal .inline { background: var(--paper); }
+.prose table { border-spacing: 0; }
+.prose table, .prose tbody, .prose tr, .prose td { display: block; }
 .prose thead { display: none; }
-.prose td { padding: .35rem .8rem .35rem 0; border-top: 1px solid var(--line); vertical-align: top; }
-.prose td:first-child { width: 6.5rem; }
-.hints { margin: 0 0 .9rem; padding-left: 1.3rem; }
-.hints li + li { margin-top: .6rem; }
+.prose td { padding: 0; border: 0; }
+.prose tr + tr { margin-top: .7rem; }
+.prose td:first-child { margin-bottom: .2rem; color: var(--quiet); font-size: .9375rem; }
+
+/* Things to copy. The whole command is the button, and the icon only says so. */
+.command { display: flex; border-radius: 6px; background: var(--desk); }
+.command button, .inline { border: 0; border-radius: 6px; font-weight: 400; }
+.command button:hover, .inline:hover { background: color-mix(in srgb, var(--blue) 22%, var(--desk)); }
+.command .text { position: relative; flex: 1; min-width: 0; padding: .5rem 2.4rem .5rem .75rem; text-align: left; }
+.command code { font: .875rem/1.5 var(--mono); overflow-wrap: anywhere; }
+.command .text::after, .type::before {
+  content: ""; width: 16px; height: 16px; background: var(--quiet); mask: var(--icon) center / contain no-repeat;
+}
+.command .text::after {
+  position: absolute; top: .78rem; right: .75rem;
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M5.5 5.5h8v8h-8zM10.500 5.500v-3h-8v8h3'/%3E%3C/svg%3E");
+}
+.type {
+  display: none; align-items: flex-start; padding: .78rem .75rem;
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3.500l4.500 4.500L2 12.500M8.500 13H14'/%3E%3C/svg%3E");
+}
+.running .type { display: flex; }
+.command button:hover::after, .command button:hover::before { background: var(--ink); }
+.inline { position: relative; display: inline; padding: .1em .35em; background: var(--desk); text-align: left; overflow-wrap: anywhere; }
+[data-said] { color: var(--fixed); }
+.command .text[data-said]::after, .inline[data-said]::after {
+  content: attr(data-said); position: absolute; width: auto; height: auto; padding: .1rem .5rem; border-radius: 4px; mask: none;
+  background: var(--fixed); color: var(--paper); font: 600 .8125rem/1.5 "Atkinson Hyperlegible Next", sans-serif; white-space: nowrap;
+}
+.command .text[data-said]::after { top: .5rem; right: .5rem; }
+.inline[data-said]::after { bottom: calc(100% + 2px); left: 0; z-index: 1; }
+.commands > * + * { margin-top: .6rem; }
+.commands p { margin: .25rem .75rem 0; color: var(--quiet); font-size: .9375rem; }
+.code { border-radius: 6px; background: var(--desk); }
+.code pre { margin: 0; padding: .7rem .75rem .2rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.code .copy { margin: 0 .75rem .7rem; padding: .15rem .6rem; font-size: .9375rem; }
+.code .copy[data-said] { font-size: 0; }
+.code .copy[data-said]::after { content: attr(data-said); font-size: .9375rem; }
+#live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Help, one rung at a time */
+.help ol { margin: 0; padding: 0; list-style: none; }
+.help li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; padding: .6rem 0; border-top: 1px solid var(--line); }
+.help li > .prose, .help li > p { flex-basis: 100%; }
+.help li > p { color: var(--quiet); font-size: .9375rem; }
+.help li.shut strong { color: var(--quiet); font-weight: 400; }
+.help li button:not(.command *, .inline, .copy) { padding: .25em .9em; }
 
 .screen { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--terminal); color: #dfe6f2; }
 .tabs { display: flex; gap: .25rem; padding: .5rem .6rem 0; }

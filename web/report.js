@@ -1,4 +1,4 @@
-import { clock, count, el, prose } from "./dom.js";
+import { clock, command, count, el, prose } from "./dom.js";
 
 const happened = {
   step: (e) => e.text,
@@ -40,7 +40,7 @@ function entry(second, text, kind) {
 function skipped(r) {
   const how = el("p", { className: "quiet" }, "This only looks at the commands you typed, so you may have found it another way.");
   if (!r.missed.length) return [el("p", {}, "Nothing. You took every step we look for.")];
-  return [el("ul", { className: "missed" }, ...r.missed.map((m) => el("li", {}, m.text, el("code", {}, m.command)))), how];
+  return [el("ul", { className: "missed" }, ...r.missed.map((m) => el("li", {}, m.text, command(m.command)))), how];
 }
 
 function cause(c, api) {
