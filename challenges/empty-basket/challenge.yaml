@@ -1,0 +1,19 @@
+title: Empty basket
+page: "Customers cannot add anything to their basket"
+topic: redis
+difficulty: medium
+minutes: 20
+hints:
+  - "The customer sees a vague error, but the app writes the real one to its log in `/srv/basket`."
+  - "Redis refuses to write because it has reached its memory limit. What is using it? Try `redis-cli --bigkeys`, or count the kinds of keys in `redis-cli --scan`."
+  - "Baskets are tiny. The cached pages fill the memory, and `redis-cli ttl page:1` says how long one will stay. Which service makes them, and what is in its settings?"
+  - "Give the pages a lifetime in `/srv/pages/pages.ini` and restart that service. The pages that are already there still have none, so delete those, and only those."
+trail:
+  - step: "Read the real error in the app's log"
+    seen: 'basket\.log|/srv/basket\b.*\*'
+  - step: "Ask Redis about its memory"
+    seen: '\binfo\b|\bmemory\s+(stats|doctor)|maxmemory'
+  - step: "Find out which keys fill it"
+    seen: '--(bigkeys|memkeys|scan)|\bscan\b|\bkeys\b|\bmemory\s+usage'
+  - step: "Check how long those keys stay"
+    seen: '\bp?ttl\b|\bexpiretime\b'

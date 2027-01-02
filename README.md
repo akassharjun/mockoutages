@@ -45,7 +45,7 @@ built Mock Outages to learn from, and I am sharing it in case it helps you too.
 
 ## Incidents
 
-Fifteen so far, on Linux, networking and Postgres.
+Sixteen so far, on Linux, networking, Postgres and Redis.
 
 **I would love to add yours.** If something once broke at work and taught you a lesson, it would
 probably make a good incident. You are welcome to use an AI assistant to write it. What matters most
