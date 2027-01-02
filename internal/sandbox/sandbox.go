@@ -319,10 +319,13 @@ func (s *Sandbox) run(ctx context.Context, id, script string, limit time.Duratio
 	return Result{info.ExitCode, strings.TrimSpace(out.String())}, nil
 }
 
-// History returns what was typed in the container's shells and in psql, with times. An incident runs
-// as root and could forge it, so use it only for the learner's own report.
+// History returns what was typed in the container's shells, in psql and in redis-cli, with times. An
+// incident runs as root and could forge it, so use it only for the learner's own report.
+//
+// redis-cli saves no times, so all its lines get the time of the last one, in the format of bash.
 func (s *Sandbox) History(ctx context.Context, id string) (string, error) {
 	res, err := s.Run(ctx, id, `tail -c 20000 /root/.bash_history; echo
+cd /root && [ -s .rediscli_history ] && date -r .rediscli_history '+#%s' && tail -c 5000 .rediscli_history; echo
 grep -h -A20 'LOG:  statement: ' /var/log/postgresql/*.log | tail -c 40000`, 5*time.Second)
 	return res.Output, err
 }

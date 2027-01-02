@@ -33,12 +33,12 @@ You need Docker and a shell. Run `./start.sh` once first: it builds the `bin/moc
 
 **The trail** is 2 to 6 steps that a good investigation takes, such as reading the log. After the fix,
 the learner sees which ones they skipped. `seen` is a regular expression that finds the step in the
-commands they ran, in bash or psql. Each one must match a command in a code block of `solution.md`,
+commands they ran, in bash, psql or redis-cli. Each one must match a command in a code block of `solution.md`,
 which becomes the example. Accept every usual tool: `\b(ss|netstat|lsof)\b`, not only `ss`. Leave out
 steps nobody can skip.
 
 **What the container has**
-- Ubuntu 24.04, Python 3, nginx, Postgres 16, cron, OpenSSL, and the usual tools.
+- Ubuntu 24.04, Python 3, nginx, Postgres 16, Redis 7, cron, OpenSSL, and the usual tools.
   `start-postgres` starts Postgres with an empty database called `shop`.
 - No network except `localhost`, 512 MB of memory, 1 CPU and 256 processes.
 - `/logs`, a separate 64 MB disk with room for 4,096 files.
