@@ -194,10 +194,14 @@ func TestHistoryHoldsWhatWasTyped(t *testing.T) {
 	}
 	defer sh.Close()
 	go io.Copy(io.Discard, sh)
+	// Without a size, redis-cli asks the terminal for it, and nobody here answers.
+	if err := sh.Resize(t.Context(), 200, 40); err != nil {
+		t.Fatal(err)
+	}
 	// An app that reaches Postgres from the same shell must not be recorded, and must not break.
 	app := `python3 -c "import psycopg2; psycopg2.connect('dbname=shop').cursor().execute('select 1111')" && touch /tmp/app-ok`
-	for _, line := range []string{"df -i /logs", app, "psql shop", "select 2222;", "\\d pg_class"} {
-		if _, err := sh.Write([]byte(line + "\n")); err != nil {
+	for _, line := range []string{"df -i /logs", app, "redis-cli", "info memory", "quit", "psql shop", "select 2222;", "\\d pg_class"} {
+		if _, err := sh.Write([]byte(line + "\r")); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(700 * time.Millisecond)
@@ -206,7 +210,7 @@ func TestHistoryHoldsWhatWasTyped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"\ndf -i /logs", "statement: select 2222;", "pg_index"} {
+	for _, want := range []string{"\ndf -i /logs", "statement: select 2222;", "pg_index", "\ninfo memory"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("history does not hold %q: %s", want, got)
 		}
