@@ -30,6 +30,8 @@ const (
 	// Image is built from images/base. The Docker API never downloads it, so nobody can publish
 	// a replacement under the same name.
 	Image = "mockoutages-base:latest"
+	// KubernetesImage is built from images/kubernetes, on top of Image.
+	KubernetesImage = "mockoutages-kubernetes:latest"
 
 	SetupLimit = 60 * time.Second
 	CheckLimit = 45 * time.Second
@@ -44,6 +46,14 @@ const (
 var capabilities = []string{
 	"CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "SETGID", "SETUID",
 	"SYS_PTRACE", // lets ss, lsof and strace look at other users' processes
+}
+
+// imageFor picks the image by topic. It changes which programs are installed, never the isolation.
+func imageFor(topic string) string {
+	if topic == "kubernetes" {
+		return KubernetesImage
+	}
+	return Image
 }
 
 // ErrDisk means that guard removed the container.
@@ -65,8 +75,10 @@ func New(ctx context.Context, role string) (*Sandbox, error) {
 	if _, err := docker.Ping(ctx, client.PingOptions{}); err != nil {
 		return nil, fmt.Errorf("cannot reach Docker, is it running? %w", err)
 	}
-	if _, err := docker.ImageInspect(ctx, Image); err != nil {
-		return nil, fmt.Errorf("the image %s is missing, run ./start.sh once: %w", Image, err)
+	for _, image := range []string{Image, KubernetesImage} {
+		if _, err := docker.ImageInspect(ctx, image); err != nil {
+			return nil, fmt.Errorf("the image %s is missing, run ./start.sh once: %w", image, err)
+		}
 	}
 	return &Sandbox{docker: docker, role: role}, nil
 }
@@ -77,7 +89,7 @@ func (s *Sandbox) Start(ctx context.Context, c *challenge.Challenge) (id string,
 	created, err := s.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Name: "mockoutages-" + c.ID + "-" + strings.ToLower(rand.Text()[:6]),
 		Config: &container.Config{
-			Image:    Image,
+			Image:    imageFor(c.Topic),
 			Hostname: "oncall",
 			Cmd:      []string{"sleep", "infinity"},
 			Labels:   map[string]string{label: s.role},

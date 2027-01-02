@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Starts a Kubernetes control plane with two simulated nodes, and waits until both are ready.
+set -euo pipefail
+dir=/var/lib/kubernetes
+mkdir -p $dir /var/log/kubernetes /root/.kube
+cd $dir
+
+# The container has no network, so nobody outside it can reach this API server or use this token.
+token=$(openssl rand -hex 16)
+echo "$token,admin,admin,system:masters" > tokens
+openssl genrsa -out accounts.key 2048 2>/dev/null
+cat > /root/.kube/config <<EOF
+apiVersion: v1
+kind: Config
+current-context: lab
+clusters: [{name: lab, cluster: {server: "https://127.0.0.1:6443", insecure-skip-tls-verify: true}}]
+users: [{name: admin, user: {token: "$token"}}]
+contexts: [{name: lab, context: {cluster: lab, user: admin}}]
+EOF
+chmod 600 tokens /root/.kube/config
+export KUBECONFIG=/root/.kube/config
+
+run() { nohup "$@" >"/var/log/kubernetes/$1.log" 2>&1 & }
+wait_for() {
+  for _ in {1..150}; do "$@" >/dev/null 2>&1 && return; sleep 0.2; done
+  echo "timed out waiting for: $*" >&2
+  return 1
+}
+
+run etcd --data-dir $dir/etcd --unsafe-no-fsync \
+  --listen-client-urls http://127.0.0.1:2379 --advertise-client-urls http://127.0.0.1:2379 \
+  --listen-peer-urls http://127.0.0.1:2380
+# Kubernetes refuses to advertise a loopback address. 192.0.2.1 is reserved for documentation.
+run kube-apiserver --etcd-servers http://127.0.0.1:2379 \
+  --bind-address 127.0.0.1 --advertise-address 192.0.2.1 --cert-dir $dir/certs \
+  --service-cluster-ip-range 10.96.0.0/16 --authorization-mode RBAC --token-auth-file $dir/tokens \
+  --service-account-issuer https://lab --service-account-key-file $dir/accounts.key \
+  --service-account-signing-key-file $dir/accounts.key
+wait_for kubectl get --raw /readyz
+run kube-controller-manager --kubeconfig $KUBECONFIG --bind-address 127.0.0.1 --leader-elect=false \
+  --service-account-private-key-file $dir/accounts.key
+run kube-scheduler --kubeconfig $KUBECONFIG --bind-address 127.0.0.1 --leader-elect=false
+run kwok --kubeconfig $KUBECONFIG --config /usr/local/share/kwok-stages.yaml --manage-all-nodes \
+  --server-address 127.0.0.1:10247
+
+for name in node-1 node-2; do
+  kubectl apply -f - >/dev/null <<EOF
+apiVersion: v1
+kind: Node
+metadata: {name: $name, labels: {kubernetes.io/hostname: $name}}
+status:
+  capacity: {cpu: "4", memory: 8Gi, pods: "50"}
+  allocatable: {cpu: "4", memory: 8Gi, pods: "50"}
+EOF
+done
+kubectl wait --for=condition=Ready node --all --timeout=30s >/dev/null
+wait_for kubectl get serviceaccount default

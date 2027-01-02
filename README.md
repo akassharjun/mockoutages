@@ -125,7 +125,7 @@ computer and not in a container, so do not run them from a fork or a pull reques
   and their times, not the commands.
 - `./start.sh -port 9200` uses another port, and `-no-browser` only prints the link.
 - To remove everything: delete this folder and the progress file, then run
-  `docker image rm mockoutages-base`.
+  `docker image rm mockoutages-kubernetes mockoutages-base`.
 
 ## License
 
