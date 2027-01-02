@@ -45,7 +45,8 @@ libraries.
   what a container writes, and then no deleted file is counted. Removing the container frees it all.
 - **Code outside `challenges/`.** `start.sh`, the Go program and the image's Dockerfile run with your
   own rights. Read them before you run a fork or somebody's pull request.
-- **Building the base image.** It downloads Ubuntu packages, as any Docker build does.
+- **Building the images.** They download Ubuntu packages, as any Docker build does. The Kubernetes image
+  also downloads programs from the Kubernetes, etcd and KWOK projects, and checks their checksums.
 - **Somebody who already controls your user account.**
 
 Do not put this website on the internet, and do not forward its port. It hands out root shells.

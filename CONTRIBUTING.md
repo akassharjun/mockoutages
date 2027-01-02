@@ -43,6 +43,12 @@ steps nobody can skip.
 - No network except `localhost`, 512 MB of memory, 1 CPU and 256 processes.
 - `/logs`, a separate 64 MB disk with room for 4,096 files.
 
+**With `topic: kubernetes`** it also has `kubectl` and a real Kubernetes control plane. Run
+`start-kubernetes` in `setup.sh`. Its two nodes are simulated with [KWOK](https://kwok.sigs.k8s.io): pods
+are scheduled and get a status and an address, but no program runs in them. So there is no
+`kubectl exec`, and nothing answers at a pod's address. `challenges/nobody-home` shows one way to give
+the learner something to `curl`.
+
 An incident cannot change these. If yours needs another package, add it to `images/base/Dockerfile`
 in its own pull request and say why.
 

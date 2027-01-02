@@ -22,7 +22,7 @@ jobs:
       - run: go vet ./... && go vet -tags docker ./...
       - run: go test ./...
       - run: go run ./cmd/mockoutages lint
-      - run: shellcheck -s bash start.sh images/base/start-postgres $(find challenges -name '*.sh')
+      - run: shellcheck -s bash start.sh images/base/start-postgres images/kubernetes/start-kubernetes $(find challenges -name '*.sh')
   # A new finding here can come from the world and not from the change, so it is a job of its own.
   vulnerabilities:
     runs-on: ubuntu-24.04

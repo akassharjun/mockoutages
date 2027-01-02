@@ -69,6 +69,9 @@ func test(ctx context.Context, ids []string) error {
 
 // prove runs a challenge the way a learner meets it: broken first, fixed by the solution after.
 func prove(ctx context.Context, sb *sandbox.Sandbox, c *challenge.Challenge) error {
+	if err := sb.Prepare(ctx, c.Topic); err != nil {
+		return err
+	}
 	id, err := sb.Start(ctx, c)
 	if err != nil {
 		return err

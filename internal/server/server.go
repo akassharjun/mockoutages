@@ -53,6 +53,7 @@ func (s *Server) Handler(static fs.FS, token string, port int) http.Handler {
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/state", s.state)
 	api.HandleFunc("GET /api/challenges/{id}", s.withChallenge(s.detail))
+	api.HandleFunc("POST /api/challenges/{id}/prepare", s.withChallenge(s.prepare))
 	api.HandleFunc("POST /api/challenges/{id}/start", s.withChallenge(s.start))
 	api.HandleFunc("POST /api/challenges/{id}/check", s.withChallenge(s.check))
 	api.HandleFunc("POST /api/challenges/{id}/hint", s.withChallenge(s.hint))
@@ -200,7 +201,19 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request, c *challenge.Cha
 		"running":   running,
 		"solved":    in.solved,
 		"elapsed":   elapsed,
+		"ready":     running || s.sandbox.Ready(r.Context(), c.Topic),
 	})
+}
+
+// prepare downloads what the incident needs, which can take minutes. It is separate from start, so that
+// the incident that is open now keeps working meanwhile, and survives when the download fails.
+func (s *Server) prepare(w http.ResponseWriter, r *http.Request, c *challenge.Challenge) {
+	// A closed tab does not stop a download that is halfway.
+	if err := s.sandbox.Prepare(context.WithoutCancel(r.Context()), c.Topic); err != nil {
+		fail(w, http.StatusBadGateway, err)
+		return
+	}
+	reply(w, map[string]any{})
 }
 
 // start begins an incident, or resets it if it is already running.

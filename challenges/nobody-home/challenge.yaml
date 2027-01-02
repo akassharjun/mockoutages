@@ -1,0 +1,16 @@
+title: Nobody home
+page: "The shop answers 503 since the last deploy, but every pod is healthy"
+topic: kubernetes
+difficulty: easy
+minutes: 15
+hints:
+  - "The pods are fine, so look at what stands between them and the customer. Everything is in the namespace `shop`: `kubectl -n shop get all`."
+  - "A Service sends traffic to its endpoints. `kubectl -n shop get endpointslices` shows how many it has."
+  - "A Service finds its pods by label. Compare `kubectl -n shop describe service shop` with `kubectl -n shop get pods --show-labels`."
+trail:
+  - step: "Check that the pods are running"
+    seen: '\bkubectl\b.*\b(get|describe)\b.*\b(all|po|pods?)\b'
+  - step: "See which endpoints the Service has"
+    seen: '\bkubectl\b.*(\b(endpoints|ep|endpointslices?)\b|describe.*\b(svc|services?)\b)'
+  - step: "Compare the Service's selector with the labels of the pods"
+    seen: '\bkubectl\b.*(--show-labels|-L\b|-l\b|--selector)'

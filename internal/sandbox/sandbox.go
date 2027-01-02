@@ -30,6 +30,8 @@ const (
 	// Image is built from images/base. The Docker API never downloads it, so nobody can publish
 	// a replacement under the same name.
 	Image = "mockoutages-base:latest"
+	// KubernetesImage is built from images/kubernetes, on top of Image, when it is first needed.
+	KubernetesImage = "mockoutages-kubernetes:latest"
 
 	SetupLimit = 60 * time.Second
 	CheckLimit = 45 * time.Second
@@ -53,6 +55,9 @@ type Sandbox struct {
 	docker *client.Client
 	role   string
 	full   sync.Map // IDs of containers that guard removed
+
+	building sync.Mutex
+	built    bool // Prepare has succeeded
 }
 
 // New connects to Docker. Containers carry role as a label, so that Clean in one program does not
@@ -71,13 +76,13 @@ func New(ctx context.Context, role string) (*Sandbox, error) {
 	return &Sandbox{docker: docker, role: role}, nil
 }
 
-// Start creates a container, breaks it with the challenge's setup.sh and returns its ID.
+// Start needs the image, see Prepare. It creates a container, breaks it with the challenge's setup.sh and returns its ID.
 func (s *Sandbox) Start(ctx context.Context, c *challenge.Challenge) (id string, err error) {
 	pids, useInit := int64(maxPIDs), true
 	created, err := s.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Name: "mockoutages-" + c.ID + "-" + strings.ToLower(rand.Text()[:6]),
 		Config: &container.Config{
-			Image:    Image,
+			Image:    imageFor(c.Topic),
 			Hostname: "oncall",
 			Cmd:      []string{"sleep", "infinity"},
 			Labels:   map[string]string{label: s.role},
