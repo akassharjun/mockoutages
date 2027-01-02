@@ -30,7 +30,7 @@ const (
 	// Image is built from images/base. The Docker API never downloads it, so nobody can publish
 	// a replacement under the same name.
 	Image = "mockoutages-base:latest"
-	// KubernetesImage is built from images/kubernetes, on top of Image.
+	// KubernetesImage is built from images/kubernetes, on top of Image, when it is first needed.
 	KubernetesImage = "mockoutages-kubernetes:latest"
 
 	SetupLimit = 60 * time.Second
@@ -48,14 +48,6 @@ var capabilities = []string{
 	"SYS_PTRACE", // lets ss, lsof and strace look at other users' processes
 }
 
-// imageFor picks the image by topic. It changes which programs are installed, never the isolation.
-func imageFor(topic string) string {
-	if topic == "kubernetes" {
-		return KubernetesImage
-	}
-	return Image
-}
-
 // ErrDisk means that guard removed the container.
 var ErrDisk = errors.New("this machine was removed to protect your disk (the limit is 1 GB), press Reset for a new one")
 
@@ -63,6 +55,9 @@ type Sandbox struct {
 	docker *client.Client
 	role   string
 	full   sync.Map // IDs of containers that guard removed
+
+	building sync.Mutex
+	built    bool // Prepare has succeeded
 }
 
 // New connects to Docker. Containers carry role as a label, so that Clean in one program does not
@@ -75,15 +70,13 @@ func New(ctx context.Context, role string) (*Sandbox, error) {
 	if _, err := docker.Ping(ctx, client.PingOptions{}); err != nil {
 		return nil, fmt.Errorf("cannot reach Docker, is it running? %w", err)
 	}
-	for _, image := range []string{Image, KubernetesImage} {
-		if _, err := docker.ImageInspect(ctx, image); err != nil {
-			return nil, fmt.Errorf("the image %s is missing, run ./start.sh once: %w", image, err)
-		}
+	if _, err := docker.ImageInspect(ctx, Image); err != nil {
+		return nil, fmt.Errorf("the image %s is missing, run ./start.sh once: %w", Image, err)
 	}
 	return &Sandbox{docker: docker, role: role}, nil
 }
 
-// Start creates a container, breaks it with the challenge's setup.sh and returns its ID.
+// Start needs the image, see Prepare. It creates a container, breaks it with the challenge's setup.sh and returns its ID.
 func (s *Sandbox) Start(ctx context.Context, c *challenge.Challenge) (id string, err error) {
 	pids, useInit := int64(maxPIDs), true
 	created, err := s.docker.ContainerCreate(ctx, client.ContainerCreateOptions{

@@ -230,7 +230,7 @@ function incident(id, data, active, challenges) {
 
   const showReport = () => {
     const next = challenges.find((o) => !o.result && o.id !== id);
-    return report(c, { next, api, warning, again: data.running ? null : ({ target }) => busy(target, "Breaking it for you", start) });
+    return report(c, { next, api, warning, again: data.running ? null : ({ target }) => busy(target, starting(), start) });
   };
 
   const openShells = () => {
@@ -240,7 +240,10 @@ function incident(id, data, active, challenges) {
     shells.open();
   };
 
+  const starting = () => data.ready ? "Breaking it for you" : `Downloading ${capital(c.topic)}`;
   const start = async () => {
+    await api("POST", `challenges/${id}/prepare`);
+    if (!page.isConnected) return; // you went to another page during the download
     await api("POST", `challenges/${id}/start`);
     const fresh = await api("GET", `challenges/${id}`);
     if (data.solved) solution = ""; // a new try starts with the answer hidden
@@ -278,11 +281,12 @@ function incident(id, data, active, challenges) {
     return;
   }
   const problem = el("p", { role: "alert" });
-  const begin = el("button", { className: "primary", onclick: () => busy(begin, "Breaking it for you", async () => {
+  const begin = el("button", { className: "primary", onclick: () => busy(begin, starting(), async () => {
     try { await start(); } catch (error) { problem.textContent = error.message; }
   }) }, "Start the incident");
   screen.append(el("div", { className: "wait" },
     el("p", {}, warning || "You get root on a throwaway machine with no network. Break whatever you like: Reset gives you a new one."),
+    data.ready ? null : el("p", {}, `The first ${capital(c.topic)} incident downloads about 400 MB. After that it also works offline.`),
     begin, problem));
 }
 

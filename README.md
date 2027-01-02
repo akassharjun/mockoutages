@@ -23,8 +23,9 @@ Colima or Docker Engine, you may also have to install the
     cd mockoutages
     ./start.sh
 
-The first start builds everything and takes a few minutes. After that it also works offline. Your
-browser opens by itself. If it does not, open the link that `start.sh` prints. Stop it with Ctrl+C.
+The first start builds everything and takes a few minutes. After that it also works offline. Only the
+first Kubernetes incident has to download more, about 400 MB. Your browser opens by itself. If it does
+not, open the link that `start.sh` prints. Stop it with Ctrl+C.
 
 ## How to get the most out of it
 
@@ -45,7 +46,7 @@ built Mock Outages to learn from, and I am sharing it in case it helps you too.
 
 ## Incidents
 
-Fifteen so far, on Linux, networking and Postgres.
+Sixteen so far, on Linux, networking, Postgres and Kubernetes.
 
 **I would love to add yours.** If something once broke at work and taught you a lesson, it would
 probably make a good incident. You are welcome to use an AI assistant to write it. What matters most
@@ -96,6 +97,7 @@ becomes your report.
 | `internal/server/` | The API, the shell connection and the access checks |
 | `internal/progress/` | Saves your results |
 | `images/base/` | The Ubuntu image that every incident runs in |
+| `images/kubernetes/` | The same, plus a Kubernetes control plane. Built when you first need it. |
 | `web/` | The website: plain HTML, CSS and JavaScript |
 
 ## Is it safe?

@@ -1,3 +1,5 @@
+# How the simulated nodes and pods change state. Copied from KWOK v0.8.0 (stage-fast.yaml), Apache 2.0:
+# https://github.com/kubernetes-sigs/kwok
 apiVersion: kwok.x-k8s.io/v1alpha1
 kind: Stage
 metadata:
